@@ -22,7 +22,7 @@ COPY ui/ ./
 RUN pnpm build
 
 # homecloud and homecloud-agent: pure Go, cross-compiled for the target.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-trixie@sha256:fbb7ae40b62ff8afe31662df570d39b4f5052ac32b90dae8e60d7657a20a74f4 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27.3-trixie@sha256:af1bfc2614ebb1dbd31af514b78740fd678850e76498762b425ecee4c5c6ea80 AS go
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
@@ -36,7 +36,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 # kei, the iCloud Photos downloader: its release binary, checked against the
 # release's published SHA-256 (kei v0.26.0 SHA256SUMS.txt).
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad AS kei
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS kei
 ARG TARGETARCH
 ARG KEI_VERSION=0.26.0
 ARG KEI_SHA256_AMD64=64375e0a8f924b9b20aee0dcafc5bc941df1cb8ead4b814a1d514065ad221cb4
@@ -58,7 +58,7 @@ RUN set -eu; \
 # libjxl (JPEG XL previews in DNG 1.7 files) and zlib (PNG); autodetection is
 # off so nothing else slips in. Only ffmpeg and ffprobe are built, without
 # network support.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad AS ffmpeg
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg
 ARG BUILDARCH
 ARG TARGETARCH
 ARG FFMPEG_VERSION=9.0.2
@@ -99,7 +99,7 @@ RUN set -eu; \
     make install
 
 # The runtime: Debian 13 (kei needs glibc 2.39 or newer).
-FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # smartctl reads the archive drives' health (drive_health.source = "smartctl")
 # in the smartctl sidecar, a container of its own (`homecloud smartctl serve`,
 # deploy/compose.yaml); the agent's container has neither the drives nor any
