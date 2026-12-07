@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -159,13 +160,55 @@ func TestProbeReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	truncated := writeFile(t, "truncated"+filepath.Ext(sample), data[:len(data)/2])
+	cut := len(data) / 2
+	truncated := writeFile(t, "truncated"+filepath.Ext(sample), data[:cut])
 	if err := Structure(truncated); !errors.Is(err, ErrMismatch) {
 		t.Errorf("Structure(truncated): want ErrMismatch, got %v", err)
 	}
-	if err := Probe(ctx, cfg, truncated); !errors.Is(err, ErrMismatch) {
-		t.Errorf("Probe(truncated): want ErrMismatch, got %v", err)
+	// ffprobe reads the moov box, not the media. When moov lies wholly before
+	// the cut (a "fast start" file), the truncated copy still probes clean,
+	// and only tier 2 refuses it; videos always get both tiers.
+	probeErr := Probe(ctx, cfg, truncated)
+	switch end := moovEnd(t, data); {
+	case end >= 0 && end <= int64(cut):
+		if probeErr != nil && !errors.Is(probeErr, ErrMismatch) {
+			t.Errorf("Probe(truncated, moov kept): want nil or ErrMismatch, got %v", probeErr)
+		}
+	case !errors.Is(probeErr, ErrMismatch):
+		t.Errorf("Probe(truncated, moov cut): want ErrMismatch, got %v", probeErr)
 	}
+}
+
+// moovEnd returns the offset at which the top-level moov box of an ISO-BMFF
+// or QuickTime file ends, or -1 when it has none.
+func moovEnd(t *testing.T, data []byte) int64 {
+	t.Helper()
+	n := int64(len(data))
+	for off := int64(0); off+8 <= n; {
+		size := int64(binary.BigEndian.Uint32(data[off : off+4]))
+		switch size {
+		case 0:
+			size = n - off
+		case 1:
+			if off+16 > n {
+				t.Fatalf("truncated 64-bit box size at %d", off)
+			}
+			large := binary.BigEndian.Uint64(data[off+8 : off+16])
+			if large > math.MaxInt64 {
+				t.Fatalf("box at %d declares impossible size %d", off, large)
+				return -1
+			}
+			size = int64(large) // bounded by the check above
+		}
+		if size < 8 {
+			t.Fatalf("box at %d declares %d bytes", off, size)
+		}
+		if string(data[off+4:off+8]) == "moov" {
+			return off + size
+		}
+		off += size
+	}
+	return -1
 }
 
 // TestStructureKeepsNothingPerBox: a file of tiny boxes must cost no memory
