@@ -9,6 +9,10 @@ import { defineConfig } from "vitest/config";
 // Paths the agent serves besides the app itself: the API and signed media.
 const agentPrefixes = ["/homecloud.agent.v3.AgentService", "/media/"];
 
+// The name a browser on the agent's computer reaches it at (internal/web
+// BrowserHost). The agent signs browsers in and answers the app only there.
+const agentBrowserHost = "homecloud.localhost";
+
 // agentURL reads the running agent's address from its discovery file (the same
 // per-user state directory the agent writes; see internal/platform StateDir).
 function agentURL(): string {
@@ -33,6 +37,9 @@ function agentURL(): string {
 export default defineConfig(({ command }) => {
   const dev = command === "serve" && process.env.VITEST === undefined;
   const target = dev ? agentURL() : "";
+  // The proxy presents itself to the agent as the app at its browser address,
+  // on the port the agent listens on.
+  const browserAddr = dev ? `${agentBrowserHost}:${new URL(target).port}` : "";
   return {
     plugins: [react()],
     build: {
@@ -45,16 +52,16 @@ export default defineConfig(({ command }) => {
       ? {
           // The dev server proxies the API and media so the app stays
           // same-origin, like when the agent serves it, in the browser and in
-          // `tauri dev` alike. The agent only accepts its own Origin.
+          // `tauri dev` alike. The agent only accepts its own Host and Origin.
           proxy: Object.fromEntries(
             agentPrefixes.map((prefix): [string, ProxyOptions] => [
               prefix,
               {
                 target,
-                changeOrigin: true,
                 configure: (proxy) => {
                   proxy.on("proxyReq", (req) => {
-                    req.setHeader("origin", target);
+                    req.setHeader("host", browserAddr);
+                    req.setHeader("origin", `http://${browserAddr}`);
                   });
                 },
               },
