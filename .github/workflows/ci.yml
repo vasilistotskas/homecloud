@@ -201,40 +201,41 @@ jobs:
       - name: Vet
         run: go vet ./...
       # The off-site copy's tests run against the restic and rclone the image
-      # pins (Dockerfile), checked against the same SHA-256.
+      # pins (Dockerfile), checked against the same SHA-256. Not named RCLONE_*
+      # or RESTIC_*: rclone reads every RCLONE_* variable as a flag.
       - name: restic and rclone for the off-site tests
         shell: bash
         env:
-          RESTIC_VERSION: 0.20.0
-          RCLONE_VERSION: 1.76.0
+          OFFSITE_RESTIC_VERSION: 0.20.0
+          OFFSITE_RCLONE_VERSION: 1.76.0
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/offsite-tools"
           mkdir -p "$dir"
           cd "$dir"
           if [ "$RUNNER_OS" = Windows ]; then
-            restic_asset="restic_${RESTIC_VERSION}_windows_amd64.zip"
+            restic_asset="restic_${OFFSITE_RESTIC_VERSION}_windows_amd64.zip"
             restic_sum=bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe
             rclone_os=windows; rclone_sum=8b4fd2737ade4e70c057ef4a49deb7cffe94b0fb9d7587c189d149823f21a1dc; exe=.exe
           else
-            restic_asset="restic_${RESTIC_VERSION}_linux_amd64.bz2"
+            restic_asset="restic_${OFFSITE_RESTIC_VERSION}_linux_amd64.bz2"
             restic_sum=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
             rclone_os=linux; rclone_sum=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7; exe=
           fi
-          curl -fsSL -o "$restic_asset" "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/${restic_asset}"
+          curl -fsSL -o "$restic_asset" "https://github.com/restic/restic/releases/download/v${OFFSITE_RESTIC_VERSION}/${restic_asset}"
           echo "${restic_sum}  ${restic_asset}" | sha256sum -c -
           if [ "$RUNNER_OS" = Windows ]; then
             unzip -o -q "$restic_asset"
-            mv "restic_${RESTIC_VERSION}_windows_amd64.exe" restic.exe
+            mv "restic_${OFFSITE_RESTIC_VERSION}_windows_amd64.exe" restic.exe
           else
             bunzip2 -c "$restic_asset" > restic
             chmod 0755 restic
           fi
           "./restic${exe}" version
-          rclone_zip="rclone-v${RCLONE_VERSION}-${rclone_os}-amd64.zip"
-          curl -fsSL -o "$rclone_zip" "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/${rclone_zip}"
+          rclone_zip="rclone-v${OFFSITE_RCLONE_VERSION}-${rclone_os}-amd64.zip"
+          curl -fsSL -o "$rclone_zip" "https://github.com/rclone/rclone/releases/download/v${OFFSITE_RCLONE_VERSION}/${rclone_zip}"
           echo "${rclone_sum}  ${rclone_zip}" | sha256sum -c -
-          unzip -j -o -q "$rclone_zip" "rclone-v${RCLONE_VERSION}-${rclone_os}-amd64/rclone${exe}"
+          unzip -j -o -q "$rclone_zip" "rclone-v${OFFSITE_RCLONE_VERSION}-${rclone_os}-amd64/rclone${exe}"
           "./rclone${exe}" version
           echo "HOMECLOUD_TEST_RESTIC=$dir/restic${exe}" >> "$GITHUB_ENV"
           echo "HOMECLOUD_TEST_RCLONE=$dir/rclone${exe}" >> "$GITHUB_ENV"
