@@ -10,7 +10,9 @@ recent 30 days.
   backup): iCloud Photos archive with verification, scheduled integrity re-checks, ledger backups,
   drive health, library browser, local API, web and desktop apps, a monitor of the local iPhone
   backups with verified copies of them in the archive, homecloud's own iCloud sign-in and the iCloud Drive archive (`Drive/`, never deletes)
-  with its own Overview card, Activity tab and events. No deletion capability exists yet (P3).
+  with its own Overview card, Activity tab and events, and an optional encrypted off-site copy
+  (restic, e.g. on Google Drive) that reads itself back and restores a sample every run. No
+  deletion capability exists yet (P3).
 
 ## How it works
 
@@ -35,12 +37,14 @@ flowchart TB
     subgraph agent["homecloud-agent · per-user at logon, or a container on a NAS"]
         api["Local API · 127.0.0.1<br/>Connect-RPC, signed /media,<br/>embedded web app"]
         cycle["Cycle<br/>preflight → repairs → download → ingest<br/>→ verify → drive health → export → previews<br/>→ viewer (optional)"]
-        maint["Maintenance, each on its own interval<br/>iCloud Drive sync · integrity scrub<br/>· ledger backup · iPhone backup check"]
+        maint["Maintenance, each on its own interval<br/>iCloud Drive sync · integrity scrub<br/>· ledger backup · iPhone backup check<br/>· off-site copy (optional)"]
     end
 
     kei["kei (pinned downloader)"]
     ffmpeg["ffprobe / ffmpeg (pinned)"]
     smart["Drive health: NVMe log (Windows) ·<br/>udisks, pinned smartctl or the<br/>container's smartctl sidecar (Linux)"]
+    restic["restic → rclone (pinned)"]
+    cloud[("Off-site repository<br/>(e.g. Google Drive, encrypted)")]
 
     subgraph archive["Archive storage · storage.root<br/>(one drive, or a RAID of several)"]
         photos[("Photos/ + *.xmp")]
@@ -77,6 +81,8 @@ flowchart TB
     drivesvc -- "list · download" --> maint
     maint -- "verified copies" --> drivedir
     maint -- "checked snapshot" --> backups
+    maint -- "snapshot · read back a part ·<br/>restore a sample, compare SHA-256" --> restic
+    restic --> cloud
     devices --> iphone
     maint -- "read only" --> iphone
     maint -- "verified, deduplicated copies" --> iphonecopies
@@ -120,11 +126,13 @@ flowchart TD
     due -- "iCloud Drive (drive.sync_interval)" --> dsync["List iCloud Drive; download new/changed files,<br/>check size + Apple's signature (ZIP check for packages),<br/>keep replaced copies in .versions, record deletions"]
     due -- "backup (backup.interval)" --> snap["Checked ledger snapshot to backup.dir"]
     due -- "iPhone backups (iphone_backup.check_interval)" --> phone["Judge every device backup: encrypted, finished,<br/>newer than max_age, not shrunk; read every file<br/>once per read_interval; copy healthy ones (and take in<br/>pushed ones) as verified copies, keep iphone_backup.keep"]
+    due -- "off-site copy (offsite.interval)" --> off["restic snapshot of the archive and backup.dir<br/>(at most offsite.max_duration; the next run continues),<br/>read back the next of offsite.read_parts parts,<br/>restore a sample and compare it with the ledger"]
     due -- no --> wait(["Wait for the next cycle"])
     scrub --> wait
     snap --> wait
     phone --> wait
     dsync --> wait
+    off --> wait
 ```
 
 The agent serves a local API ([Connect](https://connectrpc.com), contract in
@@ -476,6 +484,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `[drive_health]` | Linux only: `source`, where the SMART data of the drives under the archive comes from: `"udisks"` (a desktop's udisks2, no rights needed) or `"smartctl"` (a server or the container). Windows reads NVMe health itself and has no such section |
 | `[viewer]` | Only with the optional viewer (Immich, see "The viewer"): `url` (Immich's origin as the agent reaches it, e.g. `"http://immich-server:2283"`), `photos_path` (where Immich sees `Photos/`, e.g. `"/mnt/archive/Photos"`), `timeout` (one request, 5s–2m). Its API key is not here: `homecloud viewer key --set` saves it |
 | `[files]` | Only for the Files page (see "Files"): one `[[files.locations]]` per folder the app may browse, upload into and change, each with `name` (as the app shows it, unique) and `path` (absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and the other locations: neither the same folder nor inside one another), plus `trash_retention` (how long a deleted item stays in its location's trash, 24h–2160h, e.g. `"720h"`) and `upload_expiry` (how long an unfinished upload is kept for resuming, 24h–720h, e.g. `"168h"`) |
+| `[offsite]` | Only with an off-site copy (see "Off-site copy"): `repository` (restic's repository, e.g. `"rclone:homecloud-offsite:homecloud-offsite"`), `restic_binary`, `restic_version`, `rclone_binary` and `rclone_version` (both for a repository starting with `rclone:`, else empty), `interval` (1h–720h), `max_duration` (the longest one run uploads; the next run continues, 15m–24h), `read_parts` (each run reads one part of the copy back, so all of it every `read_parts` runs, 1–1000), `sample_files` (Photos and iCloud Drive files each run restores and compares with the ledger, 1–1000), `stale_after` (alert when no complete, checked copy is this old, ≥ 2 × `interval`). The password and rclone's configuration are not here: they live in the per-user state folder |
 | `[smartctl]` | Only with `drive_health.source = "smartctl"`: `binary`, `version` (smartctl's `MAJOR.MINOR`, e.g. `"7.5"`), `timeout` (one drive, 10s–10m), `socket` (where the container's smartctl sidecar answers; empty runs smartctl in the agent) |
 
 ## Operating
@@ -483,7 +492,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | Command | Purpose |
 |---|---|
 | `homecloud archive init --root R` | Mark `R` as a new archive (writes `homecloud-archive.json`, never replaces one) and print its id for `storage.archive_id` |
-| `homecloud doctor` | Read-only checks: archive root and identity, that the archive, the ledger backups and kei's folder are this account's alone, free space, backup dir on another drive, generated kei config, pinned tool versions, the health of every drive and RAID array under the archive, iPhone backup folders and the incoming folder, the Files locations |
+| `homecloud doctor` | Read-only checks: archive root and identity, that the archive, the ledger backups and kei's folder are this account's alone, free space, backup dir on another drive, generated kei config, pinned tool versions, the health of every drive and RAID array under the archive, iPhone backup folders and the incoming folder, the Files locations, and with `[offsite]` restic's and rclone's versions and the state folder holding their secrets |
 | `homecloud open [--print]` | Open the web app in the browser (`http://homecloud.localhost:<port>`, or the public origin) with a one-time sign-in code, which you confirm on the page; `--print` prints the link instead (another device, or a NAS) |
 | `homecloud pair` | Print a one-time code that pairs the desktop app on another computer with this agent (needs `web.public_origin`); each pairing sends an alert |
 | `homecloud status` | Asset counts by state |
@@ -500,6 +509,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `homecloud iphone install-push --from … --to … --every 1h` / `uninstall-push` | Push on a schedule while you are logged on: a Task Scheduler task that pushes with `--log` and opens no window, or a systemd user timer whose output goes to the journal |
 | `homecloud iphone push-key` / `push-key --set` | Show this computer's key for pushed backups, creating it (run where the archive is); `--set` saves that key on the computer that pushes (pasted, or on standard input) |
 | `homecloud viewer key` / `key --set` | Say whether the agent has the viewer's Immich API key; `--set` saves it (pasted, or on standard input) |
+| `homecloud offsite init` | Create the off-site copy's password in the per-user state folder (unless one is there; it is never printed) and its repository (unless it exists) |
 | `homecloud smartctl serve` | Linux: answer the agent's drive health requests on `smartctl.socket`, the container's smartctl sidecar (`deploy/compose.yaml`) |
 
 `verify`, `quarantine release` and `quarantine repair` write the ledger, which the running agent
@@ -542,6 +552,51 @@ lines between carry its `run` id; `kei sync finished` sums up kei's sync (downlo
 assets), while kei itself logs only warnings and errors. The desktop app logs to
 `%LOCALAPPDATA%\io.github.vasilistotskas.homecloud\logs`
 (`~/.local/share/io.github.vasilistotskas.homecloud/logs` on Linux). Details: design §8l.
+
+## Off-site copy
+
+Until the NAS has a second copy, the archive is on one drive in one building. Before you delete
+anything from iCloud, keep an encrypted copy elsewhere (homecloud #2). With `[offsite]` set, the
+agent runs [restic](https://restic.net) after the other maintenance jobs, every
+`offsite.interval`:
+
+1. a snapshot of `storage.root` and `backup.dir` (without `.cache`, the live ledger file and
+   downloads in progress), encrypted on this computer before anything leaves it. Only what
+   changed is uploaded. A run stops after `offsite.max_duration` and the next run continues, so a
+   first copy of hundreds of gigabytes never holds up the photo syncs for long;
+2. `restic check --read-data-subset n/t`: downloads and decrypts the next of `offsite.read_parts`
+   parts of the copy, so all of it is read back every `read_parts` runs;
+3. restores `offsite.sample_files` Photos files and as many iCloud Drive files (those checked
+   longest ago first) and one file of an iPhone backup copy from the new snapshot, and compares
+   each with the SHA-256 in the ledger. A file that differs is an Events entry (Off-site copy).
+
+Damage, a failed run and a copy older than `offsite.stale_after` alert. The Overview card shows
+how current the copy is; the Activity tab every run.
+
+**Set it up with Google Drive** (any restic repository works; Drive is reached through
+[rclone](https://rclone.org), with the `drive.file` scope, so rclone sees only the files it made):
+
+1. In Google Cloud Console create a project, enable the Google Drive API, configure the OAuth
+   consent screen (External) with only the `.../auth/drive.file` scope, **publish** it (an app
+   left in Testing loses its sign-in every 7 days), and create an OAuth client of type
+   *Desktop app* (rclone's docs, "Making your own client_id": rclone's shared client is being
+   retired). Keep the client's JSON in your password manager.
+2. Create rclone's remote in the per-user state folder; it opens Google's consent page, where you
+   pick the account and allow access:
+   `rclone config create homecloud-offsite drive scope=drive.file client_id=<id> client_secret=<secret> --config "%LOCALAPPDATA%\homecloud\rclone.conf"`
+3. Add `[offsite]` to the config, run `homecloud offsite init`, and **save
+   `%LOCALAPPDATA%\homecloud\offsite-password` in your password manager**: without it the copy
+   cannot be restored. Restart the agent; `homecloud doctor` checks the pinned versions and that
+   the state folder is this account's alone.
+
+Google Drive has no object lock: anyone holding this computer's rclone token could delete the
+copy (Drive's trash keeps deleted files for 30 days). homecloud never deletes from the repository
+and never prunes it.
+
+**Restore** on any computer with restic, rclone, the password and the rclone remote:
+`restic -r rclone:homecloud-offsite:homecloud-offsite snapshots`, then
+`restic -r … restore latest --target <folder>` (or `--include` one path; Windows paths read
+`/E/HomeCloud/...` inside a snapshot).
 
 ## Development
 

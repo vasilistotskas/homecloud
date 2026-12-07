@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1
 #
-# homecloud for a NAS or any Linux host: the agent, the CLI, kei and FFmpeg in
-# one image, for linux/amd64 and linux/arm64. Build with
+# homecloud for a NAS or any Linux host: the agent, the CLI, kei, FFmpeg,
+# restic and rclone in one image, for linux/amd64 and linux/arm64. Build with
 #   docker buildx build --platform linux/amd64,linux/arm64 -t homecloud .
 # Every build input is pinned: base images by digest, Node.js and the web
 # app's packages by the checksums in ui/pnpm-lock.yaml, kei by its release
-# checksums, FFmpeg by its signed release tarball's checksum, smartmontools by
+# checksums, restic and rclone by their signed releases' checksums, FFmpeg by
+# its signed release tarball's checksum, smartmontools by
 # its Debian package version. Base images are named in full in each FROM, so
 # Dependabot can keep their digests current (.github/dependabot.yml).
 # Deployment: deploy/compose.yaml and the README.
@@ -51,6 +52,36 @@ RUN set -eu; \
     curl -fsSL -o /tmp/kei.tar.gz "https://github.com/rhoopr/kei/releases/download/v${KEI_VERSION}/${asset}"; \
     echo "${sum}  /tmp/kei.tar.gz" | sha256sum -c -; \
     tar -xzf /tmp/kei.tar.gz -C /usr/local/bin kei
+
+# restic and rclone, for the off-site copy ([offsite]): their release binaries,
+# checked against the SHA-256 in each release's SHA256SUMS, whose signatures
+# were verified once (restic: CF8F18F2844575973F79D4E191A6868BD3F7A907,
+# rclone: FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA). restic 0.20.0's binaries
+# are built with Go 1.27.4.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS offsite
+ARG TARGETARCH
+ARG RESTIC_VERSION=0.20.0
+ARG RESTIC_SHA256_AMD64=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+ARG RESTIC_SHA256_ARM64=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
+ARG RCLONE_VERSION=1.76.0
+ARG RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
+ARG RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 unzip && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) restic_sum=$RESTIC_SHA256_AMD64; rclone_sum=$RCLONE_SHA256_AMD64 ;; \
+      arm64) restic_sum=$RESTIC_SHA256_ARM64; rclone_sum=$RCLONE_SHA256_ARM64 ;; \
+      *) echo "unsupported architecture $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/restic.bz2 \
+      "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_${TARGETARCH}.bz2"; \
+    echo "${restic_sum}  /tmp/restic.bz2" | sha256sum -c -; \
+    bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic; \
+    curl -fsSL -o /tmp/rclone.zip \
+      "https://github.com/rclone/rclone/releases/download/v${RCLONE_VERSION}/rclone-v${RCLONE_VERSION}-linux-${TARGETARCH}.zip"; \
+    echo "${rclone_sum}  /tmp/rclone.zip" | sha256sum -c -; \
+    unzip -j -o /tmp/rclone.zip "rclone-v${RCLONE_VERSION}-linux-${TARGETARCH}/rclone" -d /usr/local/bin; \
+    chmod 0755 /usr/local/bin/restic /usr/local/bin/rclone
 
 # FFmpeg from its release tarball (signed with FFmpeg's release key
 # FCF986EA15E6E293A5644F10B4322F04D67658D8; the checksum below is of the
@@ -123,6 +154,8 @@ RUN printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: trixie-backp
     && rm -rf /var/lib/apt/lists/*
 COPY --from=go /out/ /opt/homecloud/bin/
 COPY --from=kei /usr/local/bin/kei /opt/kei/kei
+COPY --from=offsite /usr/local/bin/restic /opt/restic/restic
+COPY --from=offsite /usr/local/bin/rclone /opt/rclone/rclone
 COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /opt/ffmpeg/bin/ffprobe /opt/ffmpeg/bin/
 # Mount points: the archive (storage.root), the configuration, the agent's
 # and kei's state (iCloud sessions; keep it private), and ledger snapshots

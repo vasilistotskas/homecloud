@@ -35,6 +35,10 @@ import {
   driveSyncOutcomeBadge,
   iphoneCopyChangeBadge,
   iphoneStateBadge,
+  offsiteOutcomeBadge,
+  offsiteSampleLabel,
+  offsiteProgressLabel,
+  offsiteSubsetLabel,
   repairStepBadge,
   stateLabel,
   tierLabel,
@@ -48,13 +52,16 @@ import {
   DriveSyncOutcome,
   EventKind,
   IPhoneBackupCopyChange,
+  OffsiteOutcome,
   PhotosActivity,
   QuarantineRepairStep,
   RunKind,
+  RunResult,
   type DriveFileEvent,
   type Event,
   type Run,
   type IPhoneBackupCopyEvent,
+  type OffsiteMismatch,
   type QuarantineRepairEvent,
 } from "../gen/homecloud/agent/v3/agent_pb";
 import { activityTabs, isActivityTab, type ActivityTab } from "./activityTabs";
@@ -96,6 +103,7 @@ export function ActivityPage() {
       {tab === "backups" && <BackupRuns />}
       {tab === "iphone" && <IPhoneBackupRuns />}
       {tab === "drive" && <DriveSyncRuns />}
+      {tab === "offsite" && <OffsiteRuns />}
       {tab === "events" && <Events />}
     </Page>
   );
@@ -310,6 +318,82 @@ function DriveSyncRuns() {
   );
 }
 
+function OffsiteRuns() {
+  const styles = useTableStyles();
+  return (
+    <RunTable
+      kind={RunKind.OFFSITE}
+      noun="off-site copy runs"
+      empty="The off-site copy hasn't been updated yet."
+      columns={[
+        {
+          header: "Uploaded",
+          numeric: true,
+          cell: (run) => {
+            const r = run.offsite;
+            if (r === undefined) return dash;
+            // A run stopped at its time limit made no snapshot: show how far it got.
+            return r.outcome === OffsiteOutcome.INCOMPLETE && offsiteProgressLabel(r) !== ""
+              ? offsiteProgressLabel(r)
+              : formatBytes(r.bytesUploaded);
+          },
+        },
+        {
+          header: "New or changed files",
+          numeric: true,
+          cell: (run) =>
+            run.offsite === undefined ? dash : formatCount(run.offsite.filesNew + run.offsite.filesChanged),
+        },
+        {
+          header: "Read back",
+          cell: (run) =>
+            run.offsite === undefined || run.offsite.checkSubset === ""
+              ? dash
+              : offsiteSubsetLabel(run.offsite.checkSubset),
+        },
+        {
+          header: "Sample",
+          cell: (run) => {
+            const sample = run.offsite?.sample;
+            if (sample === undefined || sample.checked === 0n) return dash;
+            return (
+              <>
+                {offsiteSampleLabel(sample)}
+                {sample.mismatched > 0n && (
+                  <Text block style={{ color: tokens.colorPaletteRedForeground1 }}>
+                    {formatCount(sample.mismatched)} didn&apos;t match
+                  </Text>
+                )}
+              </>
+            );
+          },
+        },
+      ]}
+      result={(run) => {
+        const r = run.offsite;
+        // The first failure: the run's own error, else what the check or the sample found.
+        const detail =
+          r === undefined ? "" : r.error !== "" ? r.error : (r.sample?.failures[0] ?? r.checkMessages[0] ?? "");
+        // The outcome says more than the run's result: a run that stopped at its time limit is a step of the
+        // first upload, not a failure.
+        const badge = r === undefined ? undefined : offsiteOutcomeBadge[r.outcome];
+        return (
+          <>
+            {badge === undefined || run.result === RunResult.RUNNING ? (
+              <RunBadge run={run} ok="Up to date" failed={offsiteOutcomeBadge[OffsiteOutcome.ERROR].label} />
+            ) : (
+              <Badge appearance="tint" color={badge.color}>
+                {badge.label}
+              </Badge>
+            )}
+            {detail !== "" && <Text className={styles.muted}> {detail}</Text>}
+          </>
+        );
+      }}
+    />
+  );
+}
+
 /** The iPhone backup copy events, for the iPhone filter and "all". */
 const iphoneEventKinds = [
   EventKind.IPHONE_BACKUP_CHANGED,
@@ -335,6 +419,14 @@ const driveEventKinds = [
   EventKind.DRIVE_FILE_DAMAGED,
   EventKind.DRIVE_FILE_REPAIRED,
 ];
+
+const offsiteEventKinds = [EventKind.OFFSITE_MISMATCH];
+
+/** An off-site mismatch as text: the file within the archive and why, and which Drive file or iPhone it is. */
+function offsiteMismatchText(m: OffsiteMismatch): string {
+  const subject = m.path !== "" ? m.path : m.deviceName;
+  return `${m.file}: ${m.reason}${subject === "" ? "" : ` (${subject})`}`;
+}
 
 /** A Drive file event as text; kept copies are named within the archive's Drive folder. */
 function driveFileText(d: DriveFileEvent, driveDir: string | undefined): string {
@@ -392,6 +484,7 @@ const filters = {
       EventKind.PHOTOS_ACTIVITY_CHANGED,
       ...iphoneEventKinds,
       ...driveEventKinds,
+      ...offsiteEventKinds,
     ],
   },
   quarantined: { label: "Quarantined", kinds: [EventKind.QUARANTINED] },
@@ -403,6 +496,7 @@ const filters = {
   photos: { label: "iCloud Photos activity", kinds: [EventKind.PHOTOS_ACTIVITY_CHANGED] },
   iphone: { label: "iPhone backups", kinds: iphoneEventKinds },
   icloudDrive: { label: "iCloud Drive", kinds: driveEventKinds },
+  offsite: { label: "Off-site copy", kinds: offsiteEventKinds },
   states: { label: "State changes", kinds: [EventKind.STATE_CHANGED] },
 } as const;
 type Filter = keyof typeof filters;
@@ -502,6 +596,12 @@ function describe(
       const b = iphoneCopyChangeBadge[c.change];
       return { kind: b.label, color: b.color, text: iphoneCopyText(c) };
     }
+    case "offsiteMismatch":
+      return {
+        kind: "Off-site copy didn't match",
+        color: "danger",
+        text: offsiteMismatchText(e.detail.value),
+      };
     case undefined:
       return { kind: "Event", color: "informative", text: "" };
   }

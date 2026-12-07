@@ -91,7 +91,7 @@ func (t Tier) passStatement() (string, error) {
 func (t Tier) failStatement() (string, error) {
 	switch t {
 	case TierContent:
-		return `UPDATE resources SET failure = ?, verified_content_at = NULL, last_scrub_at = NULL
+		return `UPDATE resources SET failure = ?, verified_content_at = NULL, last_scrub_at = NULL, offsite_checked_at = NULL
 			WHERE library = ? AND asset_id = ? AND version = ?`, nil
 	case TierStructure:
 		return `UPDATE resources SET failure = ?, verified_structure_at = NULL

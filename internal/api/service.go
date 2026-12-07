@@ -58,6 +58,7 @@ type Ledger interface {
 	DriveTotals(ctx context.Context) (files, bytes, deleted int64, err error)
 	LastFinishedRun(ctx context.Context, kind string) (ledger.Run, error)
 	LastCompletedRun(ctx context.Context, kind string) (ledger.Run, error)
+	FirstRun(ctx context.Context, kind string) (ledger.Run, error)
 	LastFinishedRunWith(ctx context.Context, kind, field string) (ledger.Run, error)
 	Runs(ctx context.Context, kind string, beforeID int64, limit int) ([]ledger.Run, error)
 	Events(ctx context.Context, q ledger.EventQuery, beforeID int64, limit int) ([]ledger.Event, error)
@@ -296,13 +297,20 @@ func (s *Service) overview(ctx context.Context, st app.Status) (*agentv3.Overvie
 	if ov.IcloudDrive, err = s.icloudDrive(ctx); err != nil {
 		return nil, err
 	}
+	if ov.Offsite, err = s.offsite(ctx); err != nil {
+		return nil, err
+	}
 	every := app.MaintenanceEvery(s.cfg)
-	for kind, field := range map[string]**timestamppb.Timestamp{
+	next := map[string]**timestamppb.Timestamp{
 		app.ScrubRunKind:        &ov.Activity.NextScrubAt,
 		app.LedgerBackupRunKind: &ov.Activity.NextLedgerBackupAt,
 		app.IPhoneBackupRunKind: &ov.Activity.NextIphoneBackupCheckAt,
 		app.DriveSyncRunKind:    &ov.Activity.NextDriveSyncAt,
-	} {
+	}
+	if s.cfg.Offsite.Enabled() {
+		next[app.OffsiteRunKind] = &ov.Activity.NextOffsiteAt
+	}
+	for kind, field := range next {
 		if *field, err = s.nextRun(ctx, kind, every[kind], st.NextCycleAt); err != nil {
 			return nil, err
 		}
@@ -311,6 +319,37 @@ func (s *Service) overview(ctx context.Context, st app.Status) (*agentv3.Overvie
 		ov.AppleAccount.State = appleState(ov.LastCycle.GetCycle().GetDownload())
 	}
 	return ov, nil
+}
+
+// offsite reports the off-site copy, or nil when none is configured.
+func (s *Service) offsite(ctx context.Context) (*agentv3.Offsite, error) {
+	o := s.cfg.Offsite
+	if !o.Enabled() {
+		return nil, nil
+	}
+	out := &agentv3.Offsite{Repository: o.Repository, StaleAfterSeconds: int64(o.StaleAfter.Std() / time.Second)}
+	var err error
+	if out.LastRun, err = s.lastRun(ctx, app.OffsiteRunKind); err != nil {
+		return nil, err
+	}
+	last, err := s.db.LastCompletedRun(ctx, app.OffsiteRunKind)
+	switch {
+	case err == nil:
+		out.CurrentAt = timestamppb.New(*last.FinishedAt) // completed runs are finished
+		rep, parseErr := app.ParseOffsiteReport(last.Detail)
+		if parseErr != nil {
+			return nil, internal(parseErr)
+		}
+		out.Files, out.Bytes = clampInt64(rep.TotalFiles), clampInt64(rep.TotalBytes)
+	case !errors.Is(err, ledger.ErrNotFound):
+		return nil, internal(err)
+	}
+	since, err := app.OffsiteFreshSince(ctx, s.db)
+	if err != nil {
+		return nil, internal(err)
+	}
+	out.Stale = !since.IsZero() && s.now().Sub(since) >= o.StaleAfter.Std()
+	return out, nil
 }
 
 // nextRun is when the maintenance job kind runs next, by the agent's own rule.
@@ -601,7 +640,28 @@ func (s *Service) GetSettings(context.Context, *agentv3.GetSettingsRequest) (*ag
 		Cli:                              s.cli,
 		AppleId:                          c.ICloud.AppleID,
 		IncludeHidden:                    *c.ICloud.IncludeHidden,
+		Offsite:                          offsiteSettings(c.Offsite),
 	}}, nil
+}
+
+// offsiteSettings mirrors [offsite]; nil when it is not set.
+func offsiteSettings(o config.Offsite) *agentv3.OffsiteSettings {
+	if !o.Enabled() {
+		return nil
+	}
+	out := &agentv3.OffsiteSettings{
+		Repository:         o.Repository,
+		Restic:             &agentv3.ToolPin{Binary: o.ResticBinary, Version: o.ResticVersion},
+		IntervalSeconds:    int64(o.Interval.Std() / time.Second),
+		MaxDurationSeconds: int64(o.MaxDuration.Std() / time.Second),
+		ReadParts:          int32(o.ReadParts),   //nolint:gosec // validated 1..1000
+		SampleFiles:        int32(o.SampleFiles), //nolint:gosec // validated 1..1000
+		StaleAfterSeconds:  int64(o.StaleAfter.Std() / time.Second),
+	}
+	if o.RcloneBinary != "" {
+		out.Rclone = &agentv3.ToolPin{Binary: o.RcloneBinary, Version: o.RcloneVersion}
+	}
+	return out
 }
 
 // loginCodePurposes maps the API's code purposes to package auth's.

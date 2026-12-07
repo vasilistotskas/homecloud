@@ -140,7 +140,7 @@ func (db *DB) RecordDriveFile(ctx context.Context, f DriveFile, keptAs string, n
 			icloud_path = excluded.icloud_path, local_path = excluded.local_path, etag = excluded.etag,
 			size_bytes = excluded.size_bytes, modified_at = excluded.modified_at, package = excluded.package,
 			apple_signature = excluded.apple_signature, sha256 = excluded.sha256, archived_at = excluded.archived_at,
-			last_scrub_at = NULL, damaged_at = NULL, deleted_in_icloud_at = NULL`,
+			last_scrub_at = NULL, damaged_at = NULL, deleted_in_icloud_at = NULL, offsite_checked_at = NULL`,
 		f.DriveWSID, f.ICloudPath, f.LocalPath, f.Etag, f.Size, nullTime(f.ModifiedAt), f.Package,
 		f.AppleSignature, f.SHA256, ts); err != nil {
 		return fmt.Errorf("record drive file %s: %w", f.DriveWSID, err)

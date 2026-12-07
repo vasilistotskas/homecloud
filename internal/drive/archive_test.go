@@ -346,7 +346,7 @@ func TestArchiveRejectsBadDownloads(t *testing.T) {
 			t.Fatalf("%s was placed despite failing verification", name)
 		}
 	}
-	if left, _ := os.ReadDir(filepath.Join(h.a.Root, partialDir)); len(left) != 0 {
+	if left, _ := os.ReadDir(filepath.Join(h.a.Root, PartialDir)); len(left) != 0 {
 		t.Fatalf("partial downloads left behind: %v", left)
 	}
 }

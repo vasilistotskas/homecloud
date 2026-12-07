@@ -14,6 +14,7 @@ import {
   ListEventsResponseSchema,
   IPhoneBackupState,
   ListRunsResponseSchema,
+  OffsiteOutcome,
   OverviewSchema,
   PhotosActivity,
   QuarantineRepairStep,
@@ -166,6 +167,140 @@ describe("Activity", () => {
     await userEvent.setup().click(await screen.findByRole("tab", { name: "iCloud Drive" }));
     expect(await screen.findByText(/x.pdf: downloaded bytes do not match/)).toBeInTheDocument();
     expect(screen.getByText("Some items failed")).toBeInTheDocument();
+  });
+
+  it("lists off-site copy runs with what they uploaded, read back and restored", async () => {
+    const transport = createRouterTransport(({ service }) => {
+      service(AgentService, {
+        async *watchOverview() {
+          yield { overview: create(OverviewSchema, {}) };
+          await never();
+        },
+        getSettings: () => ({ settings: create(SettingsSchema, {}) }),
+        listRuns: (req) =>
+          create(ListRunsResponseSchema, {
+            runs:
+              req.kind === RunKind.OFFSITE
+                ? [
+                    {
+                      id: 21n,
+                      kind: "offsite",
+                      result: RunResult.OK,
+                      startedAt: { seconds: 1_790_000_000n },
+                      finishedAt: { seconds: 1_790_000_900n },
+                      offsite: {
+                        outcome: OffsiteOutcome.OK,
+                        bytesUploaded: 5_368_709_120n,
+                        filesNew: 40n,
+                        filesChanged: 2n,
+                        checkSubset: "3/30",
+                        sample: { checked: 2n, matched: 2n },
+                      },
+                    },
+                    {
+                      id: 22n,
+                      kind: "offsite",
+                      result: RunResult.FAILED,
+                      startedAt: { seconds: 1_790_100_000n },
+                      finishedAt: { seconds: 1_790_100_900n },
+                      offsite: {
+                        outcome: OffsiteOutcome.DAMAGED,
+                        checkSubset: "4/30",
+                        sample: {
+                          checked: 3n,
+                          matched: 2n,
+                          mismatched: 1n,
+                          failures: ["Photos/a.heic: checksum differs"],
+                        },
+                      },
+                    },
+                    {
+                      id: 23n,
+                      kind: "offsite",
+                      result: RunResult.FAILED,
+                      startedAt: { seconds: 1_790_200_000n },
+                      finishedAt: { seconds: 1_790_207_200n },
+                      offsite: {
+                        outcome: OffsiteOutcome.INCOMPLETE,
+                        error: "the upload took longer than the limit",
+                        percentDone: 0.5,
+                        bytesDone: 2n * 1024n ** 3n,
+                        totalBytes: 4n * 1024n ** 3n,
+                      },
+                    },
+                  ]
+                : [],
+          }),
+      });
+    });
+    window.location.hash = "#/activity";
+    render(<App transport={transport} platform={browser} />);
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Off-site copy" }));
+    expect(window.location.hash).toBe("#/activity?tab=offsite");
+    expect(await screen.findByText("Up to date")).toBeInTheDocument();
+    expect(screen.getByText("5 GiB")).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText("part 3 of 30")).toBeInTheDocument();
+    expect(screen.getByText("2 of 2 matched")).toBeInTheDocument();
+    expect(screen.getByText("Damaged")).toBeInTheDocument();
+    expect(screen.getByText("2 of 3 matched")).toBeInTheDocument();
+    expect(screen.getByText("1 didn't match")).toBeInTheDocument();
+    expect(screen.getByText(/Photos\/a\.heic: checksum differs/)).toBeInTheDocument();
+    // A run cut short by its time limit is a step of the first upload, shown as such with its reason.
+    expect(screen.getByText("Uploading")).toBeInTheDocument();
+    expect(screen.getByText(/the upload took longer than the limit/)).toBeInTheDocument();
+    expect(screen.getByText("50% · 2 GiB of 4 GiB")).toBeInTheDocument();
+  });
+
+  it("describes off-site copy mismatches", async () => {
+    const transport = createRouterTransport(({ service }) => {
+      service(AgentService, {
+        async *watchOverview() {
+          yield { overview: create(OverviewSchema, {}) };
+          await never();
+        },
+        getSettings: () => ({ settings: create(SettingsSchema, {}) }),
+        listRuns: () => create(ListRunsResponseSchema),
+        listEvents: (req) =>
+          create(ListEventsResponseSchema, {
+            events: req.kinds.includes(EventKind.OFFSITE_MISMATCH)
+              ? [
+                  {
+                    id: 8n,
+                    at: { seconds: 1_790_000_000n },
+                    asset: { library: "PrimarySync", assetId: "A1", filename: "IMG_0001.HEIC" },
+                    detail: {
+                      case: "offsiteMismatch",
+                      value: { snapshotId: "ab12", file: "Photos/2026/IMG_0001.HEIC", reason: "checksum differs" },
+                    },
+                  },
+                  {
+                    id: 9n,
+                    at: { seconds: 1_790_000_100n },
+                    asset: { library: "icloud_drive", assetId: "FILE::z::A", filename: "a.pdf" },
+                    detail: {
+                      case: "offsiteMismatch",
+                      value: {
+                        snapshotId: "ab12",
+                        file: "iCloud Drive/Docs/a.pdf",
+                        reason: "missing from the snapshot",
+                        path: "iCloud Drive/Docs/a.pdf",
+                      },
+                    },
+                  },
+                ]
+              : [],
+          }),
+      });
+    });
+    window.location.hash = "#/activity";
+    render(<App transport={transport} platform={browser} />);
+    await userEvent.setup().click(await screen.findByRole("tab", { name: "Events" }));
+    expect(await screen.findByText("Photos/2026/IMG_0001.HEIC: checksum differs")).toBeInTheDocument();
+    expect(screen.getAllByText("Off-site copy didn't match")).toHaveLength(2);
+    expect(
+      screen.getByText("iCloud Drive/Docs/a.pdf: missing from the snapshot (iCloud Drive/Docs/a.pdf)"),
+    ).toBeInTheDocument();
   });
 
   it("describes iCloud Drive events", async () => {

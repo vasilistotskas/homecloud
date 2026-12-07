@@ -70,6 +70,19 @@ func (db *DB) LastFinishedRun(ctx context.Context, kind string) (Run, error) {
 	return runs[0], nil
 }
 
+// FirstRun returns the oldest run of kind, finished or not, or ErrNotFound.
+func (db *DB) FirstRun(ctx context.Context, kind string) (Run, error) {
+	runs, err := db.queryRuns(ctx, `SELECT id, kind, started_at, finished_at, ok, detail FROM runs
+		WHERE kind = ? ORDER BY id LIMIT 1`, kind)
+	if err != nil {
+		return Run{}, err
+	}
+	if len(runs) == 0 {
+		return Run{}, fmt.Errorf("first %s run: %w", kind, ErrNotFound)
+	}
+	return runs[0], nil
+}
+
 // UnfinishedRuns returns the runs that started but never finished, oldest first.
 func (db *DB) UnfinishedRuns(ctx context.Context) ([]Run, error) {
 	return db.queryRuns(ctx, `SELECT id, kind, started_at, finished_at, ok, detail FROM runs

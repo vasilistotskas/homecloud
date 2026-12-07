@@ -118,6 +118,16 @@ func run() (err error) {
 	if _, statErr := os.Stat(cfg.Backup.Dir); statErr == nil {
 		private = append(private, cfg.Backup.Dir)
 	}
+	// The off-site copy's password and rclone's tokens live in the per-user
+	// state folder; rclone replaces its configuration file when it renews a
+	// token, so the folder's permissions are what keeps it this account's.
+	if cfg.Offsite.Enabled() {
+		state, stateErr := platform.StateDir()
+		if stateErr != nil {
+			return stateErr
+		}
+		private = append(private, state)
+	}
 	for _, dir := range private {
 		if changed, privErr := platform.MakePrivate(dir); privErr != nil {
 			return fmt.Errorf("make %s private: %w", dir, privErr)

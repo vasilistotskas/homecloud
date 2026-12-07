@@ -141,6 +141,44 @@ func TestDriveSyncRunToProto(t *testing.T) {
 	}
 }
 
+func TestOffsiteRunToProto(t *testing.T) {
+	ok := false
+	done := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	r, err := runToProto(ledger.Run{
+		ID: 11, Kind: app.OffsiteRunKind, StartedAt: done, FinishedAt: &done, OK: &ok,
+		Detail: `{"outcome":"damaged","snapshot_id":"abc","files_new":3,"bytes_uploaded":4096,"total_files":10,
+			"total_bytes":8192,"check_subset":"2/30","check_errors":1,"broken_packs":["0031"],
+			"sample":{"checked":3,"matched":2,"mismatched":1,"failures":["Photos/a.jpg: missing from the off-site snapshot"]}}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := r.GetOffsite()
+	if o.GetOutcome() != agentv3.OffsiteOutcome_OFFSITE_OUTCOME_DAMAGED || o.GetSnapshotId() != "abc" || o.GetFilesNew() != 3 ||
+		o.GetBytesUploaded() != 4096 || o.GetCheckSubset() != "2/30" || o.GetBrokenPacks()[0] != "0031" ||
+		o.GetSample().GetMismatched() != 1 || o.GetSample().GetFailures()[0] != "Photos/a.jpg: missing from the off-site snapshot" {
+		t.Fatalf("run = %v", r)
+	}
+	if _, err := runToProto(ledger.Run{ID: 12, Kind: app.OffsiteRunKind, FinishedAt: &done, OK: &ok, Detail: `{"outcome":"bogus"}`}); err == nil {
+		t.Fatal("an unknown outcome was accepted")
+	}
+}
+
+func TestOffsiteMismatchEventToProto(t *testing.T) {
+	e, err := eventToProto(ledger.Event{
+		ID: 4, Library: ledger.DriveLibrary, Asset: "FILE::doc", Kind: ledger.EventOffsiteMismatch,
+		Detail: `{"snapshot":"abc","file":"Drive/iCloud Drive/a.pdf","reason":"missing from the off-site snapshot","path":"iCloud Drive/a.pdf"}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := e.GetOffsiteMismatch()
+	if m.GetSnapshotId() != "abc" || m.GetFile() != "Drive/iCloud Drive/a.pdf" || m.GetPath() != "iCloud Drive/a.pdf" ||
+		m.GetReason() != "missing from the off-site snapshot" {
+		t.Fatalf("event = %v", e)
+	}
+}
+
 func TestDriveFileMovedEventToProto(t *testing.T) {
 	e, err := eventToProto(ledger.Event{
 		ID: 3, Library: ledger.DriveLibrary, Asset: "FILE::z::A", Kind: ledger.EventDriveFileMoved,

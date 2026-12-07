@@ -26,6 +26,8 @@ const (
 	PhaseCheckingIPhoneBackups
 	// PhaseSyncingDrive archives new and changed iCloud Drive files.
 	PhaseSyncingDrive
+	// PhaseCopyingOffsite updates and checks the off-site copy.
+	PhaseCopyingOffsite
 )
 
 // InCycle reports whether p is a phase of a sync cycle, as opposed to idle

@@ -7,13 +7,18 @@ import (
 )
 
 // MaintenanceEvery is how often each maintenance job is due, by run kind.
+// The off-site copy is a job only when [offsite] is set.
 func MaintenanceEvery(cfg *config.Config) map[string]time.Duration {
-	return map[string]time.Duration{
+	every := map[string]time.Duration{
 		DriveSyncRunKind:    cfg.Drive.SyncInterval.Std(),
 		ScrubRunKind:        cfg.Schedule.ScrubInterval.Std(),
 		LedgerBackupRunKind: cfg.Backup.Interval.Std(),
 		IPhoneBackupRunKind: cfg.IPhoneBackup.CheckInterval.Std(),
 	}
+	if cfg.Offsite.Enabled() {
+		every[OffsiteRunKind] = cfg.Offsite.Interval.Std()
+	}
+	return every
 }
 
 // dueAt is when a maintenance job whose last completed run finished at

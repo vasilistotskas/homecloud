@@ -192,7 +192,7 @@ func completeRepair(ctx context.Context, tx *sql.Tx, library, assetID string, gr
 
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE resources SET failure = NULL, verified_content_at = NULL, verified_structure_at = NULL,
-			verified_probe_at = NULL, last_scrub_at = NULL
+			verified_probe_at = NULL, last_scrub_at = NULL, offsite_checked_at = NULL
 		WHERE (library, asset_id, version) IN (SELECT library, asset_id, version FROM rendition_repairs
 		                                       WHERE library = ? AND asset_id = ?)`, library, assetID); err != nil {
 		return false, fmt.Errorf("reset repaired renditions of %s/%s: %w", library, assetID, err)

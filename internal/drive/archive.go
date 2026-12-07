@@ -31,9 +31,9 @@ const (
 	// VersionsDir keeps every copy a newer one replaced, under the UTC time of
 	// the replacement.
 	VersionsDir = ".versions"
-	// partialDir holds downloads in progress; it is the only place homecloud
+	// PartialDir holds downloads in progress; it is the only place homecloud
 	// deletes from.
-	partialDir = ".partial"
+	PartialDir = ".partial"
 )
 
 // maxFailures bounds how many failure messages a report keeps.
@@ -345,7 +345,7 @@ func partialName(drivewsid string) string {
 // ZIP. It returns the partial file (its name in the Drive folder), its
 // SHA-256, Apple's signature (hex, plain files) and its size.
 func (a *Archive) fetch(ctx context.Context, f File) (partial, sum, sig string, pkg bool, n int64, err error) {
-	tmp := filepath.Join(partialDir, partialName(f.DriveWSID))
+	tmp := filepath.Join(PartialDir, partialName(f.DriveWSID))
 	out, err := a.dir.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		return "", "", "", false, 0, fmt.Errorf("create download file: %w", err)
@@ -523,11 +523,11 @@ func (a *Archive) removeEmptyParents(dir string) {
 
 // clearPartial removes downloads an interrupted sync left behind.
 func (a *Archive) clearPartial() error {
-	if err := a.dir.RemoveAll(partialDir); err != nil {
-		return fmt.Errorf("clear %s: %w", partialDir, err)
+	if err := a.dir.RemoveAll(PartialDir); err != nil {
+		return fmt.Errorf("clear %s: %w", PartialDir, err)
 	}
-	if err := a.dir.MkdirAll(partialDir, 0o700); err != nil {
-		return fmt.Errorf("create %s: %w", partialDir, err)
+	if err := a.dir.MkdirAll(PartialDir, 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", PartialDir, err)
 	}
 	return nil
 }

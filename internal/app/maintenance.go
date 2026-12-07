@@ -84,17 +84,23 @@ func ParseLedgerBackupReport(detail string) (LedgerBackupReport, error) {
 	return rep, nil
 }
 
-// maintain runs the iCloud Drive sync, the scrub, the ledger backup and the
-// iPhone backup check when they are due. Each is a run of its own kind, so
-// the schedules survive agent restarts.
+// maintain runs the iCloud Drive sync, the scrub, the ledger backup, the
+// iPhone backup check and the off-site copy when they are due. Each is a run
+// of its own kind, so the schedules survive agent restarts. The off-site copy
+// comes last, so its snapshot holds what the others just archived and the
+// ledger backup just written.
 func (a *Agent) maintain(ctx context.Context) error {
 	every := MaintenanceEvery(a.cfg)
-	return errors.Join(
+	errs := []error{
 		a.runIfDue(ctx, DriveSyncRunKind, every[DriveSyncRunKind], PhaseSyncingDrive, a.syncDrive),
 		a.runIfDue(ctx, ScrubRunKind, every[ScrubRunKind], PhaseCheckingArchive, a.scrub),
 		a.runIfDue(ctx, LedgerBackupRunKind, every[LedgerBackupRunKind], PhaseBackingUpLedger, a.backupLedger),
 		a.runIfDue(ctx, IPhoneBackupRunKind, every[IPhoneBackupRunKind], PhaseCheckingIPhoneBackups, a.checkIPhoneBackups),
-	)
+	}
+	if a.cfg.Offsite.Enabled() {
+		errs = append(errs, a.runIfDue(ctx, OffsiteRunKind, every[OffsiteRunKind], PhaseCopyingOffsite, a.copyOffsite))
+	}
+	return errors.Join(errs...)
 }
 
 // job does one maintenance task and returns its report and whether it succeeded.

@@ -37,7 +37,7 @@ Packages:
 
 | Package | Responsibility |
 |---|---|
-| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`. *(planned: `delete`)* |
+| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`, `offsite init`. *(planned: `delete`)* |
 | `cmd/homecloud-agent` | The headless agent (scheduler loop); see Spike C |
 | `internal/config` | Strict TOML load + validation |
 | `internal/ledger` | SQLite (WAL), embedded migrations (`PRAGMA user_version`), queries, checked snapshots (`VACUUM INTO` + `integrity_check`) |
@@ -58,6 +58,7 @@ Packages:
 | `internal/parallel` | `ForEach`: the one bounded worker pool (verification, scrub, Drive downloads) |
 | `internal/logfile` | Size-rotated log files (Windows agent and kei logs): backups `<name>-<UTC time>.log`, never renamed again, oldest beyond `logs.max_backups` deleted; every file operation goes through an `os.Root` on the logs folder; a rotation that fails (a viewer holding the file) is reported in the agent log and retried at the next write |
 | `internal/notify` | ntfy client |
+| `internal/restic` | restic process wrapper for the off-site copy (§8n): version pins of restic and rclone, the repository's password and rclone's configuration in the state folder, `backup`/`check`/`dump`/`unlock` with exit-code mapping and JSON parsing |
 | `internal/export` | `manifest.csv`, `safe-to-delete.csv` (§7) and `README.txt` at the archive root, rewritten atomically after every cycle |
 | `internal/logging` | The run a log line belongs to: `WithRun` puts it in the context, `Handler` adds `run` and `run_kind` to every record logged with that context (§8l) |
 | `internal/thumbs` | Thumbnail and preview rendering and cache (§8c) |
@@ -71,7 +72,7 @@ Packages:
 
 Process model: a **per-user process launched at logon** by a Task Scheduler user task (`homecloud install`). Not a Windows service: services run in Session 0, which cannot interact with the user's session.
 
-Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6). *(planned: `deletions.jsonl`, P3.)*
+Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6); the optional off-site copy is a restic repository elsewhere (§8n). *(planned: `deletions.jsonl`, P3.)*
 
 ## 5. Ledger
 
@@ -291,6 +292,76 @@ The owner wants Google Drive's **Upload** on the phone, saving into a folder of 
 - **iPhone uploads:** Safari's file picker hands photos from the Photos library over as JPEG and may re-encode videos (reported on Apple's developer forums; to be measured on the owner's iPhone before the page says so). Files chosen through **Browse** (the Files app) arrive unchanged; the Files page says which to use for originals.
 - **Rejected:** Nextcloud, Seafile, File Browser and similar servers (another stack, another sign-in and another Tailscale service to run for one feature); SMB through the iPhone Files app (no resume, needs the share opened to the tailnet on every computer, and offers nothing on the NAS the agent does not); uploads through the Connect API (requests are capped at 1 MiB and are not resumable).
 
+## 8n. Off-site copy (#2, step 3; owner decision 2026-12-07)
+
+The owner wants to free iCloud before the NAS arrives, so the off-site copy comes before the NAS's
+second copy. Destination: the owner's Google One 5 TB plan (no extra cost), not Backblaze B2 as
+first recommended (research: NotepadLLM `notes/homecloud/offsite-copy-research.md`).
+
+- **Tool:** restic 0.20.0 (official binaries, built with Go 1.27.4, so restic #22132's CA problem is
+  gone), run as a subprocess through its documented contract ("Scripting": exit codes 0, 1, 3, 10,
+  11, 12, 130; an unknown code is a failure; JSON on stdout, `exit_error` and `error` lines on
+  stderr). Google Drive through rclone 1.76.0 (`rclone:<remote>:<path>`; restic starts
+  `rclone serve restic --stdio` itself). Both pinned by version (doctor) and, in the image, by the
+  SHA-256 of their signed releases.
+- **Google's side:** rclone's shared OAuth client "is being retired and will stop working during
+  2026" (rclone docs at v1.76.0), so the owner has a Desktop OAuth client of their own, in a
+  *published* consent screen (a Testing one loses its grant after 7 days) with only the
+  `drive.file` scope: rclone sees only the files it created. Drive takes about 750 GiB of uploads a
+  day.
+- **Secrets:** the repository password (`offsite-password`, 256 random bits, written owner-only by
+  `homecloud offsite init`, never printed) and rclone's configuration with its token
+  (`rclone.conf`, which rclone itself rewrites when it renews the token) live in the per-user
+  state folder, which the agent makes private at start when `[offsite]` is set; restic gets them as
+  `--password-file` and `RCLONE_CONFIG`. The owner keeps the password and the OAuth client in a
+  password manager. restic's metadata cache is `restic-cache` beside them.
+- **What a snapshot holds:** `storage.root` and `backup.dir`, without `.cache/`, the live ledger
+  (`homecloud.db` and its `-wal`/`-shm`; its checked copies are in `backup.dir`, written by the ledger
+  backup job, which runs before this one), `Drive/.partial` and `iPhone backups/.partial-*`. The
+  list never changes, so restic finds the previous snapshot as parent and reads only files whose
+  metadata changed. Paths given to `--exclude` are patterns, so `storage.root` and `backup.dir` may
+  hold no `*`, `?`, `[` or `\` when `[offsite]` is set (config validation). Windows paths appear in
+  snapshots as `/E/HomeCloud/...` (restic `internal/archiver/tree.go`), `platform.SnapshotPath`.
+- **A run** (`offsite`, after the other maintenance jobs, every `offsite.interval`): preflight (archive
+  present) → `restic unlock` (removes only stale locks: a process gone from this host, or a lock not
+  refreshed for 30 minutes; a run cut short leaves one, and `check` would refuse with exit 11) →
+  `backup` bounded by `offsite.max_duration` → `check --read-data-subset n/t` with n the part after the
+  last run's (`offsite.read_parts`) → the sample: `restic dump <snapshot> <path>` of the
+  `offsite.sample_files` Photos renditions and as many iCloud Drive files checked longest ago
+  (`offsite_checked_at`, migration 0008, cleared whenever the file's content changes, like the scrub's
+  evidence), and one random file of the iPhone backup copy checked longest ago, each streamed through
+  SHA-256 and compared with the ledger (the copy's manifest for iPhone files).
+- **A long first upload:** a run that reaches `max_duration` is stopped and recorded as `incomplete`
+  (an `error`, so the next cycle runs it again) with restic's last progress report (asked for once a
+  minute, `RESTIC_PROGRESS_FPS`). restic writes its index every 10 minutes (`indexMaxAge`) and finds
+  uploaded data through it, so a stop loses at most about 10 minutes of upload (restic FAQ, "Will
+  restic resume an interrupted backup?"). Packs uploaded after the last index stay unreferenced
+  until a prune, which homecloud never runs.
+- **Outcomes and alerts:** `ok`; `damaged` (the check ended with "repository contains errors", or a
+  sampled file differed or was missing: an urgent alert and an `offsite_mismatch` event per file;
+  complete, so not retried before its interval); `incomplete` (no alert); `no_repository`,
+  `wrong_password`, `locked`, `archive_unavailable`, `error` (alert every `notify.repeat_every`). A copy
+  with no complete run for `offsite.stale_after` (counted from the first run before any completes)
+  alerts every `notify.repeat_every`. **Found by testing against restic 0.20.0:** `check --json` writes
+  a summary with `num_errors` 1 for *any* failure (a missing repository, a wrong password:
+  `cmd_check.go`), so only its "repository contains errors" end counts as damage.
+- **API and app:** `Overview.offsite` (last run, when the copy was last current, what it holds,
+  stale), `Activity.next_offsite_at`, run kind `offsite` with `OffsiteReport`, event
+  `OFFSITE_MISMATCH`, `Settings.offsite`; an Overview card and banners (damaged, out of date, not set
+  up, wrong password), an Activity tab, and a Settings group.
+- **Doctor** checks the pins and that the state folder is private, and reports a missing password or
+  rclone configuration as a setup step. It does not reach the repository: the agent runs doctor
+  before it starts, and being offline must not stop the photo syncs.
+- **Trade-off (accepted):** Drive has no object lock. Anyone with this computer's rclone token can
+  delete the repository; Drive's trash keeps deleted files 30 days. homecloud itself never deletes or
+  prunes there.
+- **Verified (2026-12-07, Windows, restic 0.20.0 + rclone 1.76.0, both signatures checked):** exit
+  codes 10/11/12, a killed backup's lock blocking `check` until `unlock`, `dump` of a Windows path, and a
+  corrupted pack found by `check --read-data`, by hand; then the package and agent tests against the
+  real binaries (CI runs them on Linux and Windows): repository damage, a sample mismatch, a run cut
+  at its time limit that the next run completes, the stale alert. Excludes with absolute Windows paths
+  checked with `backup --dry-run -vv`. The first real copy (started 2026-12-07 by hand with the job's own paths and excludes) is 291 GB in 10,219 files, uploading at about 11 MB/s.
+
 ## 9. Dependencies (verified 2026-10-07; versions current 2026-10-24)
 
 Every non-official dependency was re-evaluated on 2026-10-06/07 (`notes/homecloud/libraries-review.md` in the owner's notepad). Replaced by the standard library or our own code: `google/uuid` (Go 1.27 `uuid`), `urfave/cli` (`flag` + `cmd/homecloud/dispatch.go`), `rs/cors` (`internal/web/cors.go`), `timberjack` (`internal/logfile`), `imagemeta` (`internal/thumbs/dng.go`), `howett.net/plist` (`internal/iphonebackup/plist.go`), `@tanstack/react-router` (`ui/src/app/router.ts`) and the `keyring` crate (its own docs ask applications to link `keyring-core` and store crates instead). Kept where no official alternative exists and our own code would be worse: modernc.org/sqlite, go-toml, godbus/dbus, serde, @tanstack/react-query (required by connect-query) and the lint/format/test tooling.
@@ -335,6 +406,8 @@ Every non-official dependency was re-evaluated on 2026-10-06/07 (`notes/homeclou
 | tailscale/tailscale (deploy/compose.yaml, pinned by digest) | v1.106.4 | https://github.com/tailscale/tailscale/releases |
 | golangci-lint | v2.15.0 | https://github.com/golangci/golangci-lint/releases |
 | kei | 0.26.0 | https://github.com/rhoopr/kei/releases/tag/v0.26.0 |
+| restic (off-site copy, §8n) | 0.20.0 | https://github.com/restic/restic/releases/tag/v0.20.0 |
+| rclone (Google Drive for restic, §8n) | 1.76.0 | https://github.com/rclone/rclone/releases/tag/v1.76.0 |
 | smartmontools (container image) | 7.5 (Debian `7.5-2~bpo13+1`, trixie-backports) | https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5, https://packages.debian.org/trixie-backports/smartmontools |
 | pyicloud *(planned, P3 sidecar)* | 2.7.0 | https://pypi.org/project/pyicloud/ |
 | uv *(planned, P3 sidecar)* | 0.12.9 | https://github.com/astral-sh/uv |

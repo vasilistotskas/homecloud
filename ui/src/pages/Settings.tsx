@@ -234,6 +234,56 @@ export function SettingsPage() {
         />
       </Group>
 
+      {s.offsite !== undefined && (
+        <Group title="Off-site copy">
+          <Row label="Repository" detail={s.offsite.repository} mono />
+          <Row
+            label="Copier"
+            detail={`restic ${s.offsite.restic?.version ?? ""} · ${s.offsite.restic?.binary ?? ""}`}
+            mono
+          />
+          {s.offsite.rclone !== undefined && (
+            <Row
+              label="Cloud drive connector"
+              detail={`rclone ${s.offsite.rclone.version} · ${s.offsite.rclone.binary}`}
+              mono
+            />
+          )}
+          <Row
+            label="Update and check"
+            detail="Uploads what changed, reads back part of the copy and restores a sample of files (offsite.interval)"
+          >
+            <Text>{formatInterval(s.offsite.intervalSeconds)}</Text>
+          </Row>
+          <Row
+            label="Upload time limit per run"
+            detail="A run that hits it stops and the next one continues; the first upload takes many runs (offsite.max_duration)"
+          >
+            <Text>{formatSpan(s.offsite.maxDurationSeconds)}</Text>
+          </Row>
+          <Row
+            label="Reads back the whole copy"
+            detail={`Each run reads back one of ${s.offsite.readParts} parts of the copy (offsite.read_parts)`}
+          >
+            <Text>every {s.offsite.readParts} runs</Text>
+          </Row>
+          <Row
+            label="Restores per run"
+            detail="Files restored from the copy and compared with the archive: Photos and iCloud Drive files, plus one file of an iPhone backup (offsite.sample_files)"
+          >
+            <Text>
+              {s.offsite.sampleFiles} Photos · {s.offsite.sampleFiles} iCloud Drive · 1 iPhone backup
+            </Text>
+          </Row>
+          <Row
+            label="Alerts after"
+            detail="When the copy has no complete, checked snapshot for this long (offsite.stale_after)"
+          >
+            <Text>{formatSpan(s.offsite.staleAfterSeconds)}</Text>
+          </Row>
+        </Group>
+      )}
+
       <Group title="iPhone backups">
         {s.iphoneBackupDirs.length > 0 && (
           <Row

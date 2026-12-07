@@ -101,6 +101,8 @@ func phase(p app.Phase) agentv3.Phase {
 		return agentv3.Phase_PHASE_CHECKING_IPHONE_BACKUPS
 	case app.PhaseSyncingDrive:
 		return agentv3.Phase_PHASE_SYNCING_DRIVE
+	case app.PhaseCopyingOffsite:
+		return agentv3.Phase_PHASE_COPYING_OFFSITE
 	default:
 		return agentv3.Phase_PHASE_UNSPECIFIED
 	}
@@ -147,6 +149,8 @@ func runToProto(r ledger.Run) (*agentv3.Run, error) {
 		out.IphoneBackup, err = iphoneBackupToProto(r.Detail)
 	case app.DriveSyncRunKind:
 		out.DriveSync, err = driveSyncToProto(r.Detail)
+	case app.OffsiteRunKind:
+		out.Offsite, err = offsiteToProto(r.Detail)
 	default:
 		err = fmt.Errorf("unknown run kind %q", r.Kind)
 	}
@@ -163,6 +167,7 @@ var runKinds = map[agentv3.RunKind]string{
 	agentv3.RunKind_RUN_KIND_LEDGER_BACKUP: app.LedgerBackupRunKind,
 	agentv3.RunKind_RUN_KIND_IPHONE_BACKUP: app.IPhoneBackupRunKind,
 	agentv3.RunKind_RUN_KIND_DRIVE_SYNC:    app.DriveSyncRunKind,
+	agentv3.RunKind_RUN_KIND_OFFSITE:       app.OffsiteRunKind,
 }
 
 func scrubToProto(detail string) (*agentv3.ScrubReport, error) {
@@ -274,6 +279,41 @@ func driveSyncToProto(detail string) (*agentv3.DriveSyncReport, error) {
 	}, nil
 }
 
+var offsiteOutcomes = map[string]agentv3.OffsiteOutcome{
+	app.OffsiteOutcomeOK:                 agentv3.OffsiteOutcome_OFFSITE_OUTCOME_OK,
+	app.OffsiteOutcomeDamaged:            agentv3.OffsiteOutcome_OFFSITE_OUTCOME_DAMAGED,
+	app.OffsiteOutcomeIncomplete:         agentv3.OffsiteOutcome_OFFSITE_OUTCOME_INCOMPLETE,
+	app.OffsiteOutcomeNoRepository:       agentv3.OffsiteOutcome_OFFSITE_OUTCOME_NO_REPOSITORY,
+	app.OffsiteOutcomeWrongPassword:      agentv3.OffsiteOutcome_OFFSITE_OUTCOME_WRONG_PASSWORD,
+	app.OffsiteOutcomeLocked:             agentv3.OffsiteOutcome_OFFSITE_OUTCOME_LOCKED,
+	app.OffsiteOutcomeArchiveUnavailable: agentv3.OffsiteOutcome_OFFSITE_OUTCOME_ARCHIVE_UNAVAILABLE,
+	app.OffsiteOutcomeError:              agentv3.OffsiteOutcome_OFFSITE_OUTCOME_ERROR,
+}
+
+func offsiteToProto(detail string) (*agentv3.OffsiteReport, error) {
+	rep, err := app.ParseOffsiteReport(detail)
+	if err != nil {
+		return nil, err
+	}
+	outcome, err := lookup(offsiteOutcomes, rep.Outcome, "off-site outcome")
+	if err != nil {
+		return nil, err
+	}
+	return &agentv3.OffsiteReport{
+		Outcome: outcome, SnapshotId: rep.SnapshotID,
+		FilesNew: clampInt64(rep.FilesNew), FilesChanged: clampInt64(rep.FilesChanged),
+		FilesUnmodified: clampInt64(rep.FilesUnmodified), BytesUploaded: clampInt64(rep.BytesUploaded),
+		TotalFiles: clampInt64(rep.TotalFiles), TotalBytes: clampInt64(rep.TotalBytes),
+		BackupErrors: rep.BackupErrors, CheckSubset: rep.CheckSubset, CheckErrors: rep.CheckErrors,
+		BrokenPacks: rep.BrokenPacks, CheckMessages: rep.CheckMessages,
+		Sample: &agentv3.OffsiteSample{
+			Checked: int64(rep.Sample.Checked), Matched: int64(rep.Sample.Matched),
+			Mismatched: int64(rep.Sample.Mismatched), Errored: int64(rep.Sample.Errored), Failures: rep.Sample.Failures,
+		},
+		Error: rep.Error, PercentDone: rep.PercentDone, BytesDone: clampInt64(rep.BytesDone),
+	}, nil
+}
+
 func cycleToProto(detail string) (*agentv3.CycleReport, error) {
 	rep, err := app.ParseCycleReport(detail)
 	if err != nil {
@@ -336,6 +376,7 @@ var eventKindNames = map[agentv3.EventKind]string{
 	agentv3.EventKind_EVENT_KIND_QUARANTINE_RELEASED:         ledger.EventQuarantineReleased,
 	agentv3.EventKind_EVENT_KIND_DRIVE_HEALTH_CHANGED:        ledger.EventDriveHealthChanged,
 	agentv3.EventKind_EVENT_KIND_PHOTOS_ACTIVITY_CHANGED:     ledger.EventPhotosActivityChanged,
+	agentv3.EventKind_EVENT_KIND_OFFSITE_MISMATCH:            ledger.EventOffsiteMismatch,
 	agentv3.EventKind_EVENT_KIND_RENDITION_MOVED:             ledger.EventRenditionMoved,
 	agentv3.EventKind_EVENT_KIND_IPHONE_BACKUP_CHANGED:       ledger.EventIPhoneBackupChanged,
 	agentv3.EventKind_EVENT_KIND_DRIVE_FILE_ARCHIVED:         ledger.EventDriveFileArchived,
@@ -520,6 +561,19 @@ func eventToProto(e ledger.Event) (*agentv3.Event, error) {
 				c.To, err = lookup(photosActivities, d.To, "photos activity")
 			}
 			out.Detail = &agentv3.Event_PhotosActivityChanged{PhotosActivityChanged: c}
+		}
+	case ledger.EventOffsiteMismatch:
+		var d struct {
+			Snapshot   string `json:"snapshot"`
+			File       string `json:"file"`
+			Reason     string `json:"reason"`
+			Path       string `json:"path"`
+			DeviceName string `json:"device_name"`
+		}
+		if err = json.Unmarshal([]byte(e.Detail), &d); err == nil {
+			out.Detail = &agentv3.Event_OffsiteMismatch{OffsiteMismatch: &agentv3.OffsiteMismatch{
+				SnapshotId: d.Snapshot, File: d.File, Reason: d.Reason, Path: d.Path, DeviceName: d.DeviceName,
+			}}
 		}
 	case ledger.EventIPhoneBackupChanged:
 		var d struct {

@@ -186,6 +186,31 @@ message Overview {
   DownloaderCheckpoint downloader_checkpoint = 13;
   // Whether iCloud Photos keeps receiving new items.
   ICloudPhotos icloud_photos = 14;
+  // The encrypted off-site copy of the archive; absent when none is
+  // configured ([offsite]).
+  Offsite offsite = 15;
+}
+
+// Offsite is the encrypted off-site copy of the archive: restic snapshots in a
+// repository elsewhere (a cloud drive through rclone).
+message Offsite {
+  // The repository, as configured (no secret: its password and rclone's
+  // tokens are kept apart).
+  string repository = 1;
+  // The most recent finished run; absent before the first.
+  Run last_run = 2;
+  // When the copy was last complete and checked: the end of the last run
+  // that took a snapshot, read back its part and compared its sample. Absent
+  // before the first such run.
+  google.protobuf.Timestamp current_at = 3;
+  // The latest snapshot's size: files and bytes it holds.
+  int64 files = 4;
+  int64 bytes = 5;
+  // How long the copy may go without a checked snapshot before the agent
+  // alerts, and whether it has (counted from the first run before any
+  // completes).
+  int64 stale_after_seconds = 6;
+  bool stale = 7;
 }
 
 // ICloudDrive is the iCloud Drive archive and homecloud's iCloud session.
@@ -347,6 +372,8 @@ message Activity {
   google.protobuf.Timestamp next_ledger_backup_at = 5;
   google.protobuf.Timestamp next_iphone_backup_check_at = 6;
   google.protobuf.Timestamp next_drive_sync_at = 7;
+  // Absent when no off-site copy is configured.
+  google.protobuf.Timestamp next_offsite_at = 8;
 }
 
 enum Phase {
@@ -367,6 +394,8 @@ enum Phase {
   PHASE_SYNCING_DRIVE = 9;
   // Stacking each edit over its original in the viewer (Immich).
   PHASE_UPDATING_VIEWER = 10;
+  // Updating and checking the encrypted off-site copy.
+  PHASE_COPYING_OFFSITE = 11;
 }
 
 // Run is one recorded job execution.
@@ -387,6 +416,8 @@ message Run {
   IPhoneBackupReport iphone_backup = 9;
   // Present for kind "drive_sync" once finished.
   DriveSyncReport drive_sync = 10;
+  // Present for kind "offsite" once finished.
+  OffsiteReport offsite = 11;
 }
 
 // RunKind selects one kind of recorded job.
@@ -402,6 +433,8 @@ enum RunKind {
   RUN_KIND_IPHONE_BACKUP = 4;
   // An iCloud Drive sync (Run.kind "drive_sync").
   RUN_KIND_DRIVE_SYNC = 5;
+  // An update and check of the off-site copy (Run.kind "offsite").
+  RUN_KIND_OFFSITE = 6;
 }
 
 // ScrubReport is what one re-check of archived files found.
@@ -471,6 +504,69 @@ enum DriveSyncOutcome {
   DRIVE_SYNC_OUTCOME_SKIPPED_LOW_SPACE = 4;
   DRIVE_SYNC_OUTCOME_ARCHIVE_UNAVAILABLE = 5;
   DRIVE_SYNC_OUTCOME_ERROR = 6;
+}
+
+// OffsiteReport is what one update and check of the off-site copy did.
+message OffsiteReport {
+  OffsiteOutcome outcome = 1;
+  // The snapshot this run took; empty when it took none.
+  string snapshot_id = 2;
+  // Files new, changed and unchanged since the previous snapshot.
+  int64 files_new = 3;
+  int64 files_changed = 4;
+  int64 files_unmodified = 5;
+  // Bytes uploaded, after compression.
+  int64 bytes_uploaded = 6;
+  // What the snapshot holds (for an incomplete upload: what it is taking).
+  int64 total_files = 7;
+  int64 total_bytes = 8;
+  // Files restic could not read.
+  repeated string backup_errors = 9;
+  // The part of the repository's data read back ("n/t"); empty when the
+  // check did not run.
+  string check_subset = 10;
+  // Damage the check found: how much, the damaged pack files, restic's words.
+  int64 check_errors = 11;
+  repeated string broken_packs = 12;
+  repeated string check_messages = 13;
+  // Files restored from the snapshot and compared with the ledger.
+  OffsiteSample sample = 14;
+  // Set when the run could not do its work (an incomplete upload included).
+  string error = 15;
+  // For an upload stopped at its time limit: how far it got through the
+  // archive (0–1, and bytes of total_bytes), from restic's latest progress.
+  double percent_done = 16;
+  int64 bytes_done = 17;
+}
+
+// OffsiteSample counts the files a run restored from its snapshot and
+// compared with the SHA-256 the ledger records.
+message OffsiteSample {
+  int64 checked = 1;
+  int64 matched = 2;
+  // Different or missing from the snapshot; each is an OFFSITE_MISMATCH event.
+  int64 mismatched = 3;
+  // Not restored this time; they come first again next run.
+  int64 errored = 4;
+  repeated string failures = 5;
+}
+
+enum OffsiteOutcome {
+  OFFSITE_OUTCOME_UNSPECIFIED = 0;
+  // A snapshot was taken, and its check and sample passed.
+  OFFSITE_OUTCOME_OK = 1;
+  // The check found damage, or a sampled file did not match.
+  OFFSITE_OUTCOME_DAMAGED = 2;
+  // The upload reached its time limit; the next run continues it.
+  OFFSITE_OUTCOME_INCOMPLETE = 3;
+  // The repository does not exist: run "homecloud offsite init".
+  OFFSITE_OUTCOME_NO_REPOSITORY = 4;
+  // The password does not open the repository.
+  OFFSITE_OUTCOME_WRONG_PASSWORD = 5;
+  // Another restic process holds the repository.
+  OFFSITE_OUTCOME_LOCKED = 6;
+  OFFSITE_OUTCOME_ARCHIVE_UNAVAILABLE = 7;
+  OFFSITE_OUTCOME_ERROR = 8;
 }
 
 // LedgerBackupReport is one snapshot of the ledger.
@@ -664,6 +760,7 @@ message Event {
     IPhoneBackupCopyEvent iphone_backup_copy = 12;
     QuarantineRepairEvent quarantine_repair = 13;
     PhotosActivityChanged photos_activity_changed = 14;
+    OffsiteMismatch offsite_mismatch = 15;
   }
 }
 
@@ -692,6 +789,7 @@ enum EventKind {
   EVENT_KIND_QUARANTINE_REPAIRED = 21;
   EVENT_KIND_QUARANTINE_REPAIR_ABANDONED = 22;
   EVENT_KIND_PHOTOS_ACTIVITY_CHANGED = 23;
+  EVENT_KIND_OFFSITE_MISMATCH = 24;
 }
 
 // QuarantineRepairEvent is a step of the repair of a quarantined asset.
@@ -834,6 +932,20 @@ message IPhoneBackupChanged {
   repeated string reasons = 5;
   // The backup folder: it identifies the backup (one device may have several).
   string dir = 6;
+}
+
+// OffsiteMismatch: a file restored from an off-site snapshot did not match
+// the SHA-256 the ledger records, or the snapshot did not hold it. For a
+// Photos file the event's asset names it; for an iCloud Drive file, path; for
+// an iPhone backup copy, device_name.
+message OffsiteMismatch {
+  string snapshot_id = 1;
+  // The file, relative to the archive folder, '/'-separated.
+  string file = 2;
+  string reason = 3;
+  // The iCloud Drive path, or the iPhone's name.
+  string path = 4;
+  string device_name = 5;
 }
 
 // DriveHealthChanged: the health of the storage holding the archive changed.
@@ -1212,6 +1324,21 @@ message Settings {
   int64 safe_to_delete_min_age_seconds = 31;
   // How long iCloud Photos may receive nothing new before the agent alerts.
   int64 icloud_quiet_after_seconds = 32;
+  // The off-site copy; absent when none is configured.
+  OffsiteSettings offsite = 33;
+}
+
+// OffsiteSettings mirrors [offsite].
+message OffsiteSettings {
+  string repository = 1;
+  ToolPin restic = 2;
+  // Absent unless the repository is reached through rclone.
+  ToolPin rclone = 3;
+  int64 interval_seconds = 4;
+  int64 max_duration_seconds = 5;
+  int32 read_parts = 6;
+  int32 sample_files = 7;
+  int64 stale_after_seconds = 8;
 }
 
 // ToolPin is an external tool and the exact version homecloud requires.

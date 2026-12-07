@@ -44,6 +44,7 @@ type Config struct {
 	SafeToDelete SafeToDelete `toml:"safe_to_delete"`
 	Viewer       Viewer       `toml:"viewer"`
 	Files        Files        `toml:"files"`
+	Offsite      Offsite      `toml:"offsite"`
 }
 
 // Storage describes the archive.
@@ -290,6 +291,49 @@ type Location struct {
 	Path string `toml:"path"`
 }
 
+// Offsite configures the encrypted off-site copy of the archive: restic
+// snapshots of storage.root and backup.dir in a repository elsewhere, such as
+// a cloud drive reached through rclone (docs/design.md §8n). Absent when there
+// is none. The repository's password and rclone's configuration are kept
+// apart from this file, owner-only in the per-user state directory.
+type Offsite struct {
+	// Repository is restic's repository, such as
+	// "rclone:homecloud-offsite:homecloud-offsite" (an rclone remote and the
+	// folder in it).
+	Repository string `toml:"repository"`
+	// ResticBinary and ResticVersion pin restic.
+	ResticBinary  string `toml:"restic_binary"`
+	ResticVersion string `toml:"restic_version"`
+	// RcloneBinary and RcloneVersion pin rclone, which a repository starting
+	// with "rclone:" needs; both are empty for any other repository.
+	RcloneBinary  string `toml:"rclone_binary"`
+	RcloneVersion string `toml:"rclone_version"`
+	// Interval is how often a new snapshot is taken and checked.
+	Interval Duration `toml:"interval"`
+	// MaxDuration bounds one run's upload, so a large first copy spans
+	// several runs instead of holding up the photo syncs; restic keeps what
+	// was uploaded (it saves its index every 10 minutes).
+	MaxDuration Duration `toml:"max_duration"`
+	// ReadParts splits the repository's data into this many parts, and each
+	// run downloads and checks one of them in turn: all of it is read back
+	// every ReadParts runs.
+	ReadParts int `toml:"read_parts"`
+	// SampleFiles is how many Photos files and how many iCloud Drive files
+	// each run restores from the new snapshot and compares with the ledger's
+	// SHA-256, those checked longest ago first; plus one file of the iPhone
+	// backup copy checked longest ago.
+	SampleFiles int `toml:"sample_files"`
+	// StaleAfter is how long the off-site copy may go without a checked
+	// snapshot before the agent alerts.
+	StaleAfter Duration `toml:"stale_after"`
+}
+
+// Enabled reports whether an off-site copy is configured.
+func (o Offsite) Enabled() bool { return o != Offsite{} }
+
+// offsiteRclonePrefix starts a restic repository reached through rclone.
+const offsiteRclonePrefix = "rclone:"
+
 // MaxLocationName is the longest location name, in characters.
 const MaxLocationName = 64
 
@@ -525,6 +569,7 @@ func (c *Config) Validate() error {
 	}
 
 	c.validateFiles(add)
+	c.validateOffsite(add)
 
 	if c.Logs.MaxSizeMB < 1 || c.Logs.MaxSizeMB > 1024 {
 		add("logs.max_size_mb must be between 1 and 1024, got %d", c.Logs.MaxSizeMB)
@@ -599,6 +644,56 @@ func nested(a, b string) bool {
 		return err == nil && filepath.IsLocal(rel)
 	}
 	return inside(a, b) || inside(b, a)
+}
+
+// validateOffsite checks [offsite], when it is set.
+func (c *Config) validateOffsite(add func(format string, args ...any)) {
+	o := c.Offsite
+	if !o.Enabled() {
+		return
+	}
+	if strings.TrimSpace(o.Repository) != o.Repository || o.Repository == "" ||
+		strings.ContainsFunc(o.Repository, unicode.IsControl) {
+		add("offsite.repository must be a restic repository such as \"rclone:homecloud-offsite:homecloud-offsite\", got %q", o.Repository)
+	}
+	if !filepath.IsAbs(o.ResticBinary) {
+		add("offsite.restic_binary must be an absolute path, got %q", o.ResticBinary)
+	}
+	if !versionPattern.MatchString(o.ResticVersion) {
+		add("offsite.restic_version must be an exact MAJOR.MINOR.PATCH version, got %q", o.ResticVersion)
+	}
+	if strings.HasPrefix(o.Repository, offsiteRclonePrefix) {
+		if !filepath.IsAbs(o.RcloneBinary) {
+			add("offsite.rclone_binary must be an absolute path (the repository is reached through rclone), got %q", o.RcloneBinary)
+		}
+		if !versionPattern.MatchString(o.RcloneVersion) {
+			add("offsite.rclone_version must be an exact MAJOR.MINOR.PATCH version, got %q", o.RcloneVersion)
+		}
+	} else if o.RcloneBinary != "" || o.RcloneVersion != "" {
+		add("offsite.rclone_binary and offsite.rclone_version are for a repository starting with %q", offsiteRclonePrefix)
+	}
+	// restic matches the excludes it is given as patterns (path/filepath.Match
+	// syntax), so the folders they name must hold no pattern characters.
+	for key, dir := range map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir} {
+		if strings.ContainsAny(filepath.ToSlash(dir), `*?[\`) {
+			add(`%s %q must not contain *, ?, [ or \ when [offsite] is set (restic reads its excludes as patterns)`, key, dir)
+		}
+	}
+	if i := o.Interval.Std(); i < time.Hour || i > 30*24*time.Hour {
+		add("offsite.interval must be between 1h and 720h, got %s", i)
+	}
+	if d := o.MaxDuration.Std(); d < 15*time.Minute || d > 24*time.Hour {
+		add("offsite.max_duration must be between 15m and 24h, got %s", d)
+	}
+	if o.ReadParts < 1 || o.ReadParts > 1000 {
+		add("offsite.read_parts must be between 1 and 1000, got %d", o.ReadParts)
+	}
+	if o.SampleFiles < 1 || o.SampleFiles > 1000 {
+		add("offsite.sample_files must be between 1 and 1000, got %d", o.SampleFiles)
+	}
+	if s := o.StaleAfter.Std(); s < 2*o.Interval.Std() || s > 8760*time.Hour {
+		add("offsite.stale_after must be between twice offsite.interval and 8760h, got %s", s)
+	}
 }
 
 // validateFiles checks [files]: every location is a named absolute folder

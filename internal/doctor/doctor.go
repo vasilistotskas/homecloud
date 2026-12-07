@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/iphonecopy"
 	"github.com/vasilistotskas/homecloud/internal/kei"
 	"github.com/vasilistotskas/homecloud/internal/platform"
+	"github.com/vasilistotskas/homecloud/internal/restic"
 	"github.com/vasilistotskas/homecloud/internal/smartctl"
 	"github.com/vasilistotskas/homecloud/internal/thumbs"
 	"github.com/vasilistotskas/homecloud/internal/verify"
@@ -60,6 +63,9 @@ func Run(ctx context.Context, cfg *config.Config) []Result {
 	if cfg.Viewer != (config.Viewer{}) {
 		results = append(results, checkViewer(ctx, cfg.Viewer))
 	}
+	if cfg.Offsite.Enabled() {
+		results = append(results, checkOffsite(ctx, cfg.Offsite)...)
+	}
 	for _, l := range cfg.Files.Locations {
 		results = append(results, checkDir("files location "+l.Name, l.Path))
 	}
@@ -95,6 +101,40 @@ func checkViewer(ctx context.Context, cfg config.Viewer) Result {
 		return Result{Name: name, Err: err}
 	}
 	return Result{Name: name, Detail: cfg.URL}
+}
+
+// checkOffsite checks the off-site copy without reaching it (the agent runs
+// doctor before it starts): restic (and rclone) at their pinned versions, and
+// the per-user state folder holding the password and rclone's configuration
+// private to this account. rclone rewrites its configuration when it renews
+// its token, so the folder's permissions are what protects it. A password or
+// configuration not created yet is a setup step, as the off-site job reports.
+func checkOffsite(ctx context.Context, cfg config.Offsite) []Result {
+	var results []Result
+	for _, pin := range restic.Pins(cfg) {
+		results = append(results, checkPin(ctx, pin.Name+" version", pin.Check))
+	}
+	repo, err := restic.Configured(cfg)
+	if err != nil {
+		return append(results, Result{Name: "off-site copy", Err: err})
+	}
+	results = append(results, checkPrivate("off-site secrets access", filepath.Dir(repo.PasswordFile)))
+	secrets := map[string]string{"off-site password": repo.PasswordFile}
+	if repo.RcloneConfig != "" {
+		secrets["rclone config"] = repo.RcloneConfig
+	}
+	for _, name := range slices.Sorted(maps.Keys(secrets)) {
+		path := secrets[name]
+		switch _, err := os.Stat(path); {
+		case errors.Is(err, fs.ErrNotExist):
+			results = append(results, Result{Name: name, Detail: path + ` (not created yet: see README, "Off-site copy")`})
+		case err != nil:
+			results = append(results, Result{Name: name, Err: err})
+		default:
+			results = append(results, Result{Name: name, Detail: path})
+		}
+	}
+	return results
 }
 
 // Err joins the failures in results, or returns nil when all passed.

@@ -25,6 +25,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/notify"
 	"github.com/vasilistotskas/homecloud/internal/platform"
 	"github.com/vasilistotskas/homecloud/internal/policy"
+	"github.com/vasilistotskas/homecloud/internal/restic"
 	"github.com/vasilistotskas/homecloud/internal/thumbs"
 	"github.com/vasilistotskas/homecloud/internal/viewer"
 )
@@ -91,6 +92,8 @@ type Agent struct {
 	pushKey func() (string, error)
 	// viewerKey locates the viewer's API key.
 	viewerKey func() (string, error)
+	// offsiteRepo is the off-site copy's repository ([offsite]).
+	offsiteRepo func() (restic.Repo, error)
 
 	hub     *Hub
 	trigger chan struct{}
@@ -112,6 +115,7 @@ func NewAgent(cfg *config.Config, db *ledger.DB, log *slog.Logger, n Notifier, k
 		icloudEndpoints: icloud.AppleEndpoints,
 		pushKey:         iphonecopy.PushKeyPath,
 		viewerKey:       viewer.KeyPath,
+		offsiteRepo:     func() (restic.Repo, error) { return restic.Configured(cfg.Offsite) },
 		hub:             NewHub(),
 		trigger:         make(chan struct{}, 1),
 	}
@@ -161,6 +165,8 @@ func (a *Agent) closeInterrupted(ctx context.Context) error {
 			detail = IPhoneBackupReport{Error: interruptedError}
 		case DriveSyncRunKind:
 			detail = DriveSyncReport{Outcome: DriveOutcomeError, Error: interruptedError}
+		case OffsiteRunKind:
+			detail = OffsiteReport{Outcome: OffsiteOutcomeError, Error: interruptedError}
 		default:
 			return fmt.Errorf("run %d has unknown kind %q", r.ID, r.Kind)
 		}

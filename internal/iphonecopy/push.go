@@ -393,7 +393,7 @@ func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base fun
 		}
 		return f, nil
 	}
-	check := func() error { return checkPushed(ctx, a.Path(udid+"/"+partialPrefix+stamp), udid, t, p.now) }
+	check := func() error { return checkPushed(ctx, a.Path(udid+"/"+PartialPrefix+stamp), udid, t, p.now) }
 	snap, st, err := a.add(ctx, udid, t, m, b, open, check)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
@@ -401,10 +401,10 @@ func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base fun
 		}
 		if platform.IsDiskFull(err) {
 			return Ingested{}, errors.Join(fmt.Errorf("the archive volume is full; the push of %s is kept", stamp), err,
-				a.root.RemoveAll(udid+"/"+partialPrefix+stamp))
+				a.root.RemoveAll(udid+"/"+PartialPrefix+stamp))
 		}
 		// Clear what the refused push left in the archive.
-		if rmErr := a.root.RemoveAll(udid + "/" + partialPrefix + stamp); rmErr != nil {
+		if rmErr := a.root.RemoveAll(udid + "/" + PartialPrefix + stamp); rmErr != nil {
 			return Ingested{}, fmt.Errorf("remove refused copy %s: %w", stamp, rmErr)
 		}
 		return Ingested{}, refusedPush{err}

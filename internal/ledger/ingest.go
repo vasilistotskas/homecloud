@@ -221,11 +221,12 @@ func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertRes
 			verified_content_at   = CASE WHEN ? THEN NULL ELSE verified_content_at END,
 			verified_structure_at = CASE WHEN ? THEN NULL ELSE verified_structure_at END,
 			verified_probe_at     = CASE WHEN ? THEN NULL ELSE verified_probe_at END,
-			last_scrub_at         = CASE WHEN ? THEN NULL ELSE last_scrub_at END
+			last_scrub_at         = CASE WHEN ? THEN NULL ELSE last_scrub_at END,
+			offsite_checked_at    = CASE WHEN ? THEN NULL ELSE offsite_checked_at END
 		WHERE library = ? AND asset_id = ? AND version = ?`,
 		r.Filename, r.LocalPath, r.MediaType, size, r.SHA256,
 		r.RequiresStructure, r.RequiresProbe,
-		reset, reset, reset, reset,
+		reset, reset, reset, reset, reset,
 		r.Library, r.AssetID, r.Version)
 	if err != nil {
 		return res, fmt.Errorf("update rendition %s/%s/%s: %w", r.Library, r.AssetID, r.Version, err)

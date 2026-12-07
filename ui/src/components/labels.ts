@@ -6,9 +6,12 @@ import {
   DriveSyncOutcome,
   IPhoneBackupState,
   MediaType,
+  OffsiteOutcome,
   QuarantineRepairStep,
+  type OffsiteSample,
   Tier,
 } from "../gen/homecloud/agent/v3/agent_pb";
+import { formatBytes, formatCount } from "../format";
 
 /** The badge colours the app uses. */
 export type BadgeColor = "brand" | "success" | "warning" | "danger" | "informative";
@@ -102,6 +105,35 @@ export const driveFileChangeBadge: Record<DriveFileChange, Labelled> = {
   [DriveFileChange.DAMAGED]: { label: "Damaged copy", color: "danger" },
   [DriveFileChange.REPAIRED]: { label: "Repaired", color: "success" },
 };
+
+/** How far an upload stopped at its time limit got: "34% · 100 GB of 291 GB". Empty without a progress report. */
+export function offsiteProgressLabel(r: { percentDone: number; bytesDone: bigint; totalBytes: bigint }): string {
+  if (r.totalBytes === 0n) return "";
+  return `${Math.floor(r.percentDone * 100)}% · ${formatBytes(r.bytesDone)} of ${formatBytes(r.totalBytes)}`;
+}
+
+export const offsiteOutcomeBadge: Record<OffsiteOutcome, Labelled> = {
+  [OffsiteOutcome.UNSPECIFIED]: { label: "Not copied yet", color: "informative" },
+  [OffsiteOutcome.OK]: { label: "Up to date", color: "success" },
+  [OffsiteOutcome.DAMAGED]: { label: "Damaged", color: "danger" },
+  [OffsiteOutcome.INCOMPLETE]: { label: "Uploading", color: "informative" },
+  [OffsiteOutcome.NO_REPOSITORY]: { label: "Not set up", color: "warning" },
+  [OffsiteOutcome.WRONG_PASSWORD]: { label: "Wrong password", color: "danger" },
+  [OffsiteOutcome.LOCKED]: { label: "Busy", color: "warning" },
+  [OffsiteOutcome.ARCHIVE_UNAVAILABLE]: { label: "Skipped: archive drive missing", color: "danger" },
+  [OffsiteOutcome.ERROR]: { label: "Couldn't update", color: "danger" },
+};
+
+/** The part of the off-site copy a run read back, from restic's "n/t": "part 3 of 30". Empty stays empty. */
+export function offsiteSubsetLabel(subset: string): string {
+  const m = /^(\d+)\/(\d+)$/.exec(subset);
+  return m === null ? subset : `part ${m[1] ?? ""} of ${m[2] ?? ""}`;
+}
+
+/** The files a run restored from the off-site copy to compare with the archive: "2 of 2 matched". */
+export function offsiteSampleLabel(sample: OffsiteSample): string {
+  return `${formatCount(sample.matched)} of ${formatCount(sample.checked)} matched`;
+}
 
 export const repairStepBadge: Record<QuarantineRepairStep, Labelled> = {
   [QuarantineRepairStep.UNSPECIFIED]: { label: "Repair", color: "informative" },

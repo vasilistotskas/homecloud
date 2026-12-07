@@ -37,3 +37,8 @@ export function icloudLoginCommand(os: string, s: Settings): string {
 export function keiLoginCommand(os: string, s: Settings): string {
   return shellCommand(os, s.downloader?.binary ?? "", ["login", "--config", s.downloaderConfig]);
 }
+
+/** The command that creates the off-site repository (and its password) the config names. */
+export function offsiteInitCommand(os: string, s: Settings): string {
+  return shellCommand(os, s.cli, ["offsite", "init", "--config", s.configPath]);
+}

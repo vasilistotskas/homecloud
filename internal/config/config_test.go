@@ -193,6 +193,12 @@ func TestValidate(t *testing.T) {
 			mutate(&c.Viewer)
 		}
 	}
+	offsite := func(mutate func(*Offsite)) func(*Config) {
+		return func(c *Config) {
+			c.Offsite = testOffsite()
+			mutate(&c.Offsite)
+		}
+	}
 	files := func(mutate func(*Files)) func(*Config) {
 		return func(c *Config) {
 			c.Files = testFiles()
@@ -304,6 +310,22 @@ func TestValidate(t *testing.T) {
 		}, "apart from storage.root"},
 		{"incoming holds the ledger backups", func(c *Config) { c.IPhoneBackup.Incoming = filepath.Dir(testBackupDir) }, "apart from backup.dir"},
 		{"incoming is Apple's backup folder", func(c *Config) { c.IPhoneBackup.Incoming = testIPhoneDir }, "apart from iphone_backup.dirs entry"},
+		{"offsite without repository", offsite(func(o *Offsite) { o.Repository = "" }), "offsite.repository"},
+		{"offsite repository with spaces around", offsite(func(o *Offsite) { o.Repository = " rclone:drive:x" }), "offsite.repository"},
+		{"offsite restic relative", offsite(func(o *Offsite) { o.ResticBinary = "restic" }), "offsite.restic_binary"},
+		{"offsite restic version loose", offsite(func(o *Offsite) { o.ResticVersion = "0.20" }), "offsite.restic_version"},
+		{"offsite rclone missing", offsite(func(o *Offsite) { o.RcloneBinary = "" }), "offsite.rclone_binary"},
+		{"offsite rclone version missing", offsite(func(o *Offsite) { o.RcloneVersion = "" }), "offsite.rclone_version"},
+		{"offsite rclone for a local repository", offsite(func(o *Offsite) { o.Repository = testTools }), "for a repository starting with"},
+		{"offsite interval short", offsite(func(o *Offsite) { o.Interval = Duration(time.Minute) }), "offsite.interval"},
+		{"offsite max duration short", offsite(func(o *Offsite) { o.MaxDuration = Duration(time.Minute) }), "offsite.max_duration"},
+		{"offsite read parts zero", offsite(func(o *Offsite) { o.ReadParts = 0 }), "offsite.read_parts"},
+		{"offsite sample files zero", offsite(func(o *Offsite) { o.SampleFiles = 0 }), "offsite.sample_files"},
+		{"offsite stale before two intervals", offsite(func(o *Offsite) { o.StaleAfter = o.Interval }), "offsite.stale_after"},
+		{"offsite over an archive whose path is a pattern", func(c *Config) {
+			c.Offsite = testOffsite()
+			c.Storage.Root = filepath.Join(filepath.Dir(testRoot), "Home[Cloud]")
+		}, "storage.root"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -314,6 +336,37 @@ func TestValidate(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+// testOffsite is a valid [offsite] section: a repository behind rclone.
+func testOffsite() Offsite {
+	return Offsite{
+		Repository:   "rclone:homecloud-offsite:homecloud-offsite",
+		ResticBinary: filepath.Join(testTools, "restic", "restic"), ResticVersion: "0.20.0",
+		RcloneBinary: filepath.Join(testTools, "rclone", "rclone"), RcloneVersion: "1.76.0",
+		Interval: Duration(24 * time.Hour), MaxDuration: Duration(4 * time.Hour),
+		ReadParts: 30, SampleFiles: 20, StaleAfter: Duration(72 * time.Hour),
+	}
+}
+
+func TestValidOffsite(t *testing.T) {
+	cfg, err := Load(writeConfig(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Offsite.Enabled() {
+		t.Fatal("[offsite] enabled without the section")
+	}
+	cfg.Offsite = testOffsite()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid [offsite] refused: %v", err)
+	}
+	// A repository restic reaches without rclone needs no rclone.
+	cfg.Offsite.Repository = filepath.Join(filepath.Dir(testTools), "restic-repo")
+	cfg.Offsite.RcloneBinary, cfg.Offsite.RcloneVersion = "", ""
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("valid local [offsite] refused: %v", err)
 	}
 }
 

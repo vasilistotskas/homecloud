@@ -5,6 +5,7 @@ export const activityTabs = {
   backups: "Records backups",
   iphone: "iPhone backups",
   drive: "iCloud Drive",
+  offsite: "Off-site copy",
   events: "Events",
 } as const;
 

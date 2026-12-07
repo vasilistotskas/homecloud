@@ -28,6 +28,7 @@ import {
   CheckmarkCircleRegular,
   ClockRegular,
   CloudArchiveRegular,
+  CloudArrowUpRegular,
   HardDriveRegular,
   HeartPulseRegular,
   HistoryRegular,
@@ -53,6 +54,10 @@ import {
   driveSyncOutcomeBadge,
   iphoneSeverity,
   iphoneStateBadge,
+  offsiteOutcomeBadge,
+  offsiteSampleLabel,
+  offsiteProgressLabel,
+  offsiteSubsetLabel,
   raidSyncLabel,
   type BadgeColor,
   type Labelled,
@@ -61,20 +66,22 @@ import { Page } from "../components/Page";
 import { runRow } from "../components/runs";
 import { useTableStyles } from "../components/tables";
 import { useNotify } from "../components/toast";
-import { formatBytes, formatCount, formatInterval, formatRelative, formatWhen, toDate } from "../format";
-import { icloudLoginCommand, keiLoginCommand, terminalName } from "../shell";
+import { formatBytes, formatCount, formatInterval, formatRelative, formatSpan, formatWhen, toDate } from "../format";
+import { icloudLoginCommand, keiLoginCommand, offsiteInitCommand, terminalName } from "../shell";
 import {
   AgentService,
   AppleAccountState,
   DownloadOutcome,
   DriveSyncOutcome,
   HealthState,
+  OffsiteOutcome,
   Phase,
   PhotosActivity,
   RunKind,
   RunResult,
   type DriveHealth,
   type IPhoneBackup,
+  type Offsite,
   type RaidArray,
   type StorageHealth,
   type GetInfoResponse,
@@ -227,6 +234,7 @@ export function OverviewPage() {
         <IntegrityCard overview={overview} settings={env.settings} />
         <IPhoneBackupCard overview={overview} settings={env.settings} />
         <ICloudDriveCard overview={overview} env={env} />
+        {overview.offsite !== undefined && <OffsiteCard overview={overview} offsite={overview.offsite} />}
       </div>
       <OnThisDayCard />
       <RecentSyncs lastCycleId={overview.lastCycle?.id} />
@@ -315,6 +323,7 @@ const phaseText: Record<Phase, string> = {
   [Phase.BACKING_UP_LEDGER]: "Backing up the archive's records…",
   [Phase.CHECKING_IPHONE_BACKUPS]: "Checking the iPhone backups on this computer…",
   [Phase.SYNCING_DRIVE]: "Archiving new and changed iCloud Drive files…",
+  [Phase.COPYING_OFFSITE]: "Updating and checking the off-site copy…",
 };
 
 function PhaseBanner({ overview }: { overview: Overview }) {
@@ -406,6 +415,8 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
   const backup = overview.lastLedgerBackup;
   const iphone = iphoneBackupSummary(overview.lastIphoneBackup, env.settings);
   const driveSync = overview.lastDriveSync?.driveSync;
+  const offsite = overview.offsite;
+  const offsiteOutcome = offsite?.lastRun?.offsite?.outcome;
   const minFree = overview.storage?.minFreePercent ?? 0;
   const damaged = scrub?.scrub?.drive?.damaged ?? 0n;
   const photos = overview.icloudPhotos;
@@ -457,6 +468,28 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
       body: "They are downloaded again at the next iCloud Drive sync and the damaged copies are kept aside. Check the archive drive's health.",
     });
   }
+  if (offsite !== undefined && offsiteOutcome === OffsiteOutcome.DAMAGED) {
+    const rep = offsite.lastRun?.offsite;
+    problems.push({
+      rank: 88,
+      tone: "danger",
+      icon: <ShieldErrorRegular />,
+      title: "The off-site copy is damaged",
+      body: sentence(
+        rep?.sample?.failures[0] ?? rep?.checkMessages[0] ?? rep?.brokenPacks[0] ?? "",
+        "Keep everything in iCloud, and don't rely on the off-site copy until a later run finds it intact.",
+      ),
+    });
+  }
+  if (offsite !== undefined && offsiteOutcome === OffsiteOutcome.WRONG_PASSWORD) {
+    problems.push({
+      rank: 86,
+      tone: "danger",
+      icon: <KeyRegular />,
+      title: "The off-site copy's password doesn't open it",
+      body: "Nothing is uploaded or checked until the password is back. Restore it from your password manager into homecloud's state folder.",
+    });
+  }
   if (iphone.tone === "danger") {
     problems.push({ rank: 85, tone: "danger", icon: <PhoneRegular />, title: iphone.title, body: iphone.detail });
   }
@@ -479,6 +512,16 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
       title: "iCloud Drive sign-in needed",
       body: "homecloud's own iCloud session expired, so new and changed iCloud Drive files aren't archived until you sign in again. Everything already archived is kept.",
       action: <DriveSignInDialog env={env} />,
+    });
+  }
+  if (offsite !== undefined && offsiteOutcome === OffsiteOutcome.NO_REPOSITORY) {
+    problems.push({
+      rank: 62,
+      tone: "warning",
+      icon: <CloudArrowUpRegular />,
+      title: "The off-site copy isn't set up",
+      body: "Its repository doesn't exist yet, so nothing is uploaded. Create it once; it also makes the password you must keep in your password manager.",
+      action: <OffsiteInitDialog env={env} />,
     });
   }
   if (
@@ -543,6 +586,18 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
         driveSync.outcome === DriveSyncOutcome.ERROR
           ? "It is retried at the next sync."
           : "They are retried at the next iCloud Drive sync.",
+      ),
+    });
+  }
+  if (offsite?.stale === true && offsiteOutcome !== OffsiteOutcome.NO_REPOSITORY) {
+    problems.push({
+      rank: 32,
+      tone: "warning",
+      icon: <CloudArrowUpRegular />,
+      title: "The off-site copy is out of date",
+      body: sentence(
+        offsite.lastRun?.offsite?.error ?? "",
+        `No complete, checked copy for more than ${formatSpan(offsite.staleAfterSeconds)}. It is retried at the next run.`,
       ),
     });
   }
@@ -627,6 +682,19 @@ function DriveSignInDialog({ env }: { env: Env }) {
       intro={`Run this in ${terminal(env)} on this computer and type your Apple Account password, then the code from your iPhone. Your account uses Advanced Data Protection if it asks you to approve access on a device. The password is used once and never stored.`}
       command={command(env, icloudLoginCommand)}
       after="iCloud Drive is archived again at the next iCloud Drive sync; everything already archived stays."
+    />
+  );
+}
+
+function OffsiteInitDialog({ env }: { env: Env }) {
+  return (
+    <CommandDialog
+      trigger="Set up…"
+      triggerLabel="Set up the off-site copy"
+      title="Create the off-site copy"
+      intro={`Run this in ${terminal(env)} on this computer. It creates the repository the config names and, when there is none yet, its password. Save that password in your password manager now: without it the copy can't be restored.`}
+      command={command(env, offsiteInitCommand)}
+      after="The next off-site run uploads the archive."
     />
   );
 }
@@ -1246,6 +1314,76 @@ function ICloudDriveCard({ overview, env }: { overview: Overview; env: Env }) {
         {rep !== undefined &&
           rep.unlistedApps > 0n &&
           ` ${formatCount(rep.unlistedApps)} apps keep no files in iCloud Drive.`}
+      </Caption1>
+    </Card>
+  );
+}
+
+/** The off-site card's badge: a copy that has gone stale is out of date whatever the last run did, unless it found damage. */
+function offsiteBadge(offsite: Offsite): Labelled {
+  const outcome = offsite.lastRun?.offsite?.outcome ?? OffsiteOutcome.UNSPECIFIED;
+  return offsite.stale && outcome !== OffsiteOutcome.DAMAGED
+    ? { label: "Out of date", color: "danger" }
+    : offsiteOutcomeBadge[outcome];
+}
+
+function OffsiteCard({ overview, offsite }: { overview: Overview; offsite: Offsite }) {
+  const styles = useStyles();
+  const run = offsite.lastRun;
+  const rep = run?.offsite;
+  const outcome = rep?.outcome ?? OffsiteOutcome.UNSPECIFIED;
+  const badge = offsiteBadge(offsite);
+  const current = toDate(offsite.currentAt);
+  const ran = toDate(run?.finishedAt);
+
+  const facts: [string, ReactNode][] = [
+    ["Current as of", current === undefined ? "Not yet" : `${formatWhen(current)} (${formatRelative(current)})`],
+    [
+      "Holds",
+      offsite.files > 0n || offsite.bytes > 0n
+        ? `${formatCount(offsite.files)} files · ${formatBytes(offsite.bytes)}`
+        : "Nothing yet",
+    ],
+  ];
+  if (ran !== undefined) {
+    facts.push([
+      "Last run",
+      outcome === OffsiteOutcome.INCOMPLETE
+        ? `${formatWhen(ran)} · stopped at its time limit; the next run continues`
+        : formatWhen(ran),
+    ]);
+  }
+  if (rep !== undefined && outcome === OffsiteOutcome.INCOMPLETE && offsiteProgressLabel(rep) !== "") {
+    facts.push(["Upload progress", offsiteProgressLabel(rep)]);
+  }
+  if (rep !== undefined && rep.error !== "" && outcome !== OffsiteOutcome.INCOMPLETE) {
+    facts.push(["Problem", rep.error]);
+  }
+  const checked = [
+    rep?.sample !== undefined && rep.sample.checked > 0n ? `${offsiteSampleLabel(rep.sample)} after restoring` : "",
+    rep !== undefined && rep.checkSubset !== "" ? `${offsiteSubsetLabel(rep.checkSubset)} read back` : "",
+  ].filter((part) => part !== "");
+  if (checked.length > 0) facts.push(["Checked", checked.join(" · ")]);
+  facts.push(["Next run", nextRun(overview.activity?.nextOffsiteAt)]);
+
+  return (
+    <Card>
+      <CardHeader
+        image={<CloudArrowUpRegular fontSize={20} />}
+        header={<Subtitle2 as="h2">Off-site copy</Subtitle2>}
+        action={
+          <div className={styles.cardAction}>
+            <Badge appearance="tint" color={badge.color}>
+              {badge.label}
+            </Badge>
+            <Link href={href("/activity", { tab: "offsite" })}>History</Link>
+          </div>
+        }
+      />
+      <Facts facts={facts} />
+      <Caption1 className={styles.muted}>
+        An encrypted copy of the archive on your cloud drive. Each run uploads what changed, reads back a part of the
+        copy, and restores a sample of files to compare with the archive.
       </Caption1>
     </Card>
   );

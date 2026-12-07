@@ -40,9 +40,12 @@ const stampLayout = "20060102T150405Z"
 // Stamp returns the snapshot name of a backup that finished at t.
 func Stamp(t time.Time) string { return t.UTC().Format(stampLayout) }
 
+// PartialPrefix starts the name of a copy being built (.partial-<stamp>),
+// which Recover completes or discards.
+const PartialPrefix = ".partial-"
+
 const (
-	manifestExt   = ".sha256"
-	partialPrefix = ".partial-"
+	manifestExt = ".sha256"
 	// dirMode and fileMode: copies of a backup are the owner's only.
 	dirMode  = 0o700
 	fileMode = 0o600
@@ -195,8 +198,8 @@ func (a *Archive) Recover(udid string) error {
 	for _, e := range entries {
 		name, rel := e.Name(), udid+"/"+e.Name()
 		switch {
-		case strings.HasPrefix(name, partialPrefix) && strings.HasSuffix(name, manifestExt):
-			stamp := strings.TrimSuffix(strings.TrimPrefix(name, partialPrefix), manifestExt)
+		case strings.HasPrefix(name, PartialPrefix) && strings.HasSuffix(name, manifestExt):
+			stamp := strings.TrimSuffix(strings.TrimPrefix(name, PartialPrefix), manifestExt)
 			if have[stamp] && stampPattern.MatchString(stamp) {
 				if err := a.root.Rename(rel, udid+"/"+stamp+manifestExt); err != nil {
 					return fmt.Errorf("complete snapshot %s of %s: %w", stamp, udid, err)
@@ -207,7 +210,7 @@ func (a *Archive) Recover(udid string) error {
 			if err := a.root.Remove(rel); err != nil {
 				return fmt.Errorf("remove %s: %w", rel, err)
 			}
-		case strings.HasPrefix(name, partialPrefix) && e.IsDir():
+		case strings.HasPrefix(name, PartialPrefix) && e.IsDir():
 			if err := a.root.RemoveAll(rel); err != nil {
 				return fmt.Errorf("remove %s: %w", rel, err)
 			}
@@ -215,7 +218,7 @@ func (a *Archive) Recover(udid string) error {
 	}
 	for _, e := range entries {
 		if e.IsDir() && stampPattern.MatchString(e.Name()) && !have[e.Name()+manifestExt] &&
-			!have[partialPrefix+e.Name()+manifestExt] {
+			!have[PartialPrefix+e.Name()+manifestExt] {
 			if err := a.root.RemoveAll(udid + "/" + e.Name()); err != nil {
 				return fmt.Errorf("remove incomplete snapshot %s of %s: %w", e.Name(), udid, err)
 			}
@@ -252,7 +255,7 @@ func (a *Archive) add(ctx context.Context, udid string, t time.Time, m Manifest,
 		return Snapshot{}, Stats{}, err
 	}
 	snap := Snapshot{UDID: udid, Stamp: Stamp(t), CompletedAt: t.UTC().Truncate(time.Second)}
-	partial := udid + "/" + partialPrefix + snap.Stamp
+	partial := udid + "/" + PartialPrefix + snap.Stamp
 	if err := a.root.RemoveAll(partial); err != nil {
 		return Snapshot{}, Stats{}, fmt.Errorf("clear %s: %w", partial, err)
 	}
@@ -306,7 +309,7 @@ func (a *Archive) add(ctx context.Context, udid string, t time.Time, m Manifest,
 	}
 	// The manifest is written beside the folder before the folder is renamed
 	// into place; Recover completes the rename if this is interrupted.
-	pending := udid + "/" + partialPrefix + snap.Stamp + manifestExt
+	pending := udid + "/" + PartialPrefix + snap.Stamp + manifestExt
 	if err := writeFile(a.root, pending, m.Bytes()); err != nil {
 		return Snapshot{}, Stats{}, err
 	}

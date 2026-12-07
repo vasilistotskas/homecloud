@@ -198,11 +198,11 @@ func TestRecover(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Interrupted between renaming the folder and the manifest.
-	if err = os.Rename(a.Path(s.manifest()), a.Path(udid+"/"+partialPrefix+s.Stamp+manifestExt)); err != nil {
+	if err = os.Rename(a.Path(s.manifest()), a.Path(udid+"/"+PartialPrefix+s.Stamp+manifestExt)); err != nil {
 		t.Fatal(err)
 	}
 	// An abandoned partial copy and a folder without a manifest.
-	for _, dir := range []string{udid + "/" + partialPrefix + "20261008T000000Z/0a", udid + "/20261009T000000Z/0a"} {
+	for _, dir := range []string{udid + "/" + PartialPrefix + "20261008T000000Z/0a", udid + "/20261009T000000Z/0a"} {
 		if err = os.MkdirAll(a.Path(dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
