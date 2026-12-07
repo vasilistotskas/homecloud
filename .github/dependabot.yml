@@ -81,3 +81,9 @@ updates:
     groups:
       compose:
         patterns: ["*"]
+    # Immich's Postgres and Valkey move with the Immich release whose own
+    # compose file pins them (deploy/compose.viewer.yaml), never on their
+    # own: a Postgres major needs a dump and restore of Immich's database.
+    ignore:
+      - dependency-name: "immich-app/postgres"
+      - dependency-name: "valkey/valkey"
