@@ -82,6 +82,27 @@ func TestRenderArgs(t *testing.T) {
 	}
 }
 
+func TestFFmpegVersionPattern(t *testing.T) {
+	tests := []struct {
+		output, want string
+	}{
+		{"ffmpeg version 9.1-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers", "9.1"},
+		{"ffmpeg version 9.1 Copyright", "9.1"},
+		{"ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright", "9.0.2"},
+		{"ffmpeg version N-12345-gabcdef", ""},
+		{"ffprobe version 9.1", ""},
+	}
+	for _, tt := range tests {
+		got := ""
+		if m := ffmpegVersionPattern.FindStringSubmatch(tt.output); m != nil {
+			got = m[1]
+		}
+		if got != tt.want {
+			t.Errorf("ffmpegVersionPattern(%q) = %q, want %q", tt.output, got, tt.want)
+		}
+	}
+}
+
 func TestParseSize(t *testing.T) {
 	if s, err := ParseSize("thumb"); err != nil || s != Thumb {
 		t.Fatalf("ParseSize(thumb) = %v, %v", s, err)

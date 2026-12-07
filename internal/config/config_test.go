@@ -47,7 +47,7 @@ config = '@KEI_CONFIG@'
 [ffmpeg]
 ffprobe = '@FFPROBE@'
 ffmpeg = '@FFMPEG@'
-version = "9.0.2"
+version = "9.1"
 probe_timeout = "5m"
 renderers = 4
 render_timeout = "2m"
@@ -121,7 +121,7 @@ func TestLoadValid(t *testing.T) {
 		ICloud: ICloud{AppleID: "someone@example.com", IncludeHidden: new(true), RequestTimeout: Duration(time.Minute), QuietAfter: Duration(336 * time.Hour)},
 		Kei:    Kei{Binary: testKeiBinary, Version: "0.26.0", Config: testKeiConfig, CheckpointAlertCycles: 3},
 		FFmpeg: FFmpeg{
-			FFprobe: testFFprobeBin, FFmpeg: testFFmpegBin, Version: "9.0.2",
+			FFprobe: testFFprobeBin, FFmpeg: testFFmpegBin, Version: "9.1",
 			ProbeTimeout: Duration(5 * time.Minute), Renderers: 4, RenderTimeout: Duration(2 * time.Minute),
 		},
 		Verify: Verify{Workers: 4},
@@ -246,6 +246,8 @@ func TestValidate(t *testing.T) {
 		{"safe to delete within a day", func(c *Config) { c.SafeToDelete.MinAge = Duration(23 * time.Hour) }, "safe_to_delete.min_age"},
 		{"safe to delete after a lifetime", func(c *Config) { c.SafeToDelete.MinAge = Duration(87601 * time.Hour) }, "safe_to_delete.min_age"},
 		{"loose ffmpeg version", func(c *Config) { c.FFmpeg.Version = "latest" }, "ffmpeg.version"},
+		{"ffmpeg major version only", func(c *Config) { c.FFmpeg.Version = "9" }, "ffmpeg.version"},
+		{"ffmpeg build name", func(c *Config) { c.FFmpeg.Version = "9.1-full_build" }, "ffmpeg.version"},
 		{"relative ffmpeg", func(c *Config) { c.FFmpeg.FFmpeg = "ffmpeg.exe" }, "ffmpeg.ffmpeg"},
 		{"non-loopback listen", func(c *Config) { c.Web.Listen = "0.0.0.0:8790" }, "web.listen"},
 		{"ipv6 loopback listen", func(c *Config) { c.Web.Listen = "[::1]:8790" }, "127.0.0.1"},
@@ -336,6 +338,20 @@ func TestValidFiles(t *testing.T) {
 	cfg.Files = testFiles()
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("valid [files] refused: %v", err)
+	}
+}
+
+// FFmpeg numbers a release MAJOR.MINOR and its point releases MAJOR.MINOR.PATCH.
+func TestValidFFmpegVersions(t *testing.T) {
+	for _, v := range []string{"9.1", "9.0.2", "10.0", "9.10.1"} {
+		cfg, err := Load(writeConfig(t, validTOML))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.FFmpeg.Version = v
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("ffmpeg.version %q refused: %v", v, err)
+		}
 	}
 }
 

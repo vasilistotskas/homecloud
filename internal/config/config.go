@@ -93,6 +93,7 @@ type Kei struct {
 type FFmpeg struct {
 	FFprobe string `toml:"ffprobe"`
 	FFmpeg  string `toml:"ffmpeg"`
+	// Version is the FFmpeg release both binaries must report (FFmpegVersion).
 	Version string `toml:"version"`
 	// ProbeTimeout bounds one ffprobe run on a video. Probing reads container
 	// metadata, which takes seconds even for large videos; a run this long is
@@ -359,9 +360,15 @@ func Load(path string) (*Config, error) {
 // backed-up file gets (NTFS allows 1024 per file).
 const maxIPhoneCopies = 100
 
+// FFmpegVersion matches an FFmpeg release as FFmpeg numbers them: MAJOR.MINOR
+// for a release (9.1) and MAJOR.MINOR.PATCH for a point release of it
+// (9.0.2). ffmpeg and ffprobe report it at the start of their -version output.
+const FFmpegVersion = `\d+\.\d+(?:\.\d+)?`
+
 var (
-	versionPattern   = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
-	ntfyTopicPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{24,64}$`)
+	versionPattern       = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+	ffmpegVersionPattern = regexp.MustCompile(`^` + FFmpegVersion + `$`)
+	ntfyTopicPattern     = regexp.MustCompile(`^[A-Za-z0-9_-]{24,64}$`)
 )
 
 // ValidatePublicOrigin accepts an https origin written exactly as browsers
@@ -413,10 +420,11 @@ func (c *Config) Validate() error {
 			add("%s must be an absolute path, got %q", f.key, f.value)
 		}
 	}
-	for _, f := range []field{{"kei.version", c.Kei.Version}, {"ffmpeg.version", c.FFmpeg.Version}} {
-		if !versionPattern.MatchString(f.value) {
-			add("%s must be an exact MAJOR.MINOR.PATCH version, got %q", f.key, f.value)
-		}
+	if !versionPattern.MatchString(c.Kei.Version) {
+		add("kei.version must be an exact MAJOR.MINOR.PATCH version, got %q", c.Kei.Version)
+	}
+	if !ffmpegVersionPattern.MatchString(c.FFmpeg.Version) {
+		add("ffmpeg.version must be an exact FFmpeg release, such as 9.1 or 9.0.2, got %q", c.FFmpeg.Version)
 	}
 
 	// One kept checkpoint is kei working as designed, so a single sync never alerts.

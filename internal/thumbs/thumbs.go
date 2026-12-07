@@ -62,8 +62,8 @@ func ParseSize(s string) (Size, error) {
 }
 
 // ffmpegVersionPattern matches the first line of `ffmpeg -version`, e.g.
-// "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright ...".
-var ffmpegVersionPattern = regexp.MustCompile(`^ffmpeg version (\d+\.\d+\.\d+)\b`)
+// "ffmpeg version 9.1-full_build-www.gyan.dev Copyright ...".
+var ffmpegVersionPattern = regexp.MustCompile(`^ffmpeg version (` + config.FFmpegVersion + `)\b`)
 
 // FFmpegPin returns the version pin for the configured ffmpeg binary.
 func FFmpegPin(cfg config.FFmpeg) tool.Pin {

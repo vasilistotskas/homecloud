@@ -16,8 +16,8 @@ import (
 )
 
 // ffprobeVersionPattern matches the first line of `ffprobe -version`, e.g.
-// "ffprobe version 9.0.2-full_build-www.gyan.dev Copyright ...".
-var ffprobeVersionPattern = regexp.MustCompile(`^ffprobe version (\d+\.\d+\.\d+)\b`)
+// "ffprobe version 9.1-full_build-www.gyan.dev Copyright ...".
+var ffprobeVersionPattern = regexp.MustCompile(`^ffprobe version (` + config.FFmpegVersion + `)\b`)
 
 // FFprobePin returns the version pin for the configured ffprobe binary.
 func FFprobePin(cfg config.FFmpeg) tool.Pin {
