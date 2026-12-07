@@ -151,7 +151,12 @@ func partitionNode(t *testing.T, loop string, n int) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Mknod(node, unix.S_IFBLK|0o600, int(rdev)); err != nil { //nolint:gosec // a kernel device number fits
+	err = unix.Mknod(node, unix.S_IFBLK|0o600, int(rdev)) //nolint:gosec // a kernel device number fits
+	if errors.Is(err, unix.EEXIST) {
+		// udev, where it runs, made the node meanwhile, and removes it.
+		return node
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
