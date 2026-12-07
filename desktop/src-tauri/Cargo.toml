@@ -3,7 +3,7 @@ name = "homecloud-desktop"
 version = "0.1.0"
 description = "Desktop app for the homecloud agent"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.94"
 publish = false
 
 [lib]
@@ -11,27 +11,27 @@ name = "homecloud_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "=2.7.4", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 
 [dependencies]
-tauri = { version = "=2.12.5", features = [] }
-tauri-plugin-single-instance = "=2.5.4"
-tauri-plugin-window-state = "=2.5.0"
-tauri-plugin-opener = "=2.7.2"
-tauri-plugin-log = "=2.10.1"
+tauri = { version = "=2.13.0", features = [] }
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-window-state = "=2.5.1"
+tauri-plugin-opener = "=2.7.3"
+tauri-plugin-log = "=2.10.2"
 # The credential store API and one store per platform, as the keyring
 # ecosystem asks applications to link it (the `keyring` crate is its demo).
-keyring-core = "=1.0.1"
+keyring-core = "=1.1.0"
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 # The WHATWG URL parser, as the webview reads addresses (already Tauri's).
-url = "=2.5.8"
+url = "=2.5.9"
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "=1.1.0"
 # GetSystemDirectoryW, to start schtasks.exe from the system directory
 # (already Tauri's, through dirs).
-windows-sys = { version = "=0.61.2", features = ["Win32_System_SystemInformation"] }
+windows-sys = { version = "=0.101.0", features = ["Win32_System_SystemInformation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }

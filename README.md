@@ -247,8 +247,8 @@ else.
 
 - Windows 11 amd64, or Linux (amd64/arm64) with glibc ≥ 2.39 (Ubuntu 24.04, Debian 13) and
   Linux ≥ 5.8
-- Go 1.27.3; Node.js 24 with pnpm (version pinned in `ui/package.json`)
-- [kei](https://github.com/rhoopr/kei) 0.26.0 and FFmpeg 9.0.2 (`ffprobe` and `ffmpeg`), pinned
+- Go 1.27.4; Node.js 26 with pnpm (both pinned in `ui/package.json`)
+- [kei](https://github.com/rhoopr/kei) 0.26.0 and FFmpeg 9.1 (`ffprobe` and `ffmpeg`), pinned
   in the config and checked by `homecloud doctor`. FFmpeg needs libwebp (thumbnails) and libjxl
   (JPEG XL previews in DNG 1.7 files); on Windows the Gyan `full_build` has both
 - The desktop app additionally needs Rust (pinned in `desktop/src-tauri/rust-toolchain.toml`)
@@ -274,7 +274,7 @@ unit (`loginctl enable-linger` keeps it running on a headless host).
 ### Container (NAS or any Linux host)
 
 `Dockerfile` builds one image for `linux/amd64` and `linux/arm64` with the agent, the CLI, kei
-and FFmpeg, every input pinned (base images by digest, kei by its release checksums, FFmpeg 9.0.2
+and FFmpeg, every input pinned (base images by digest, kei by its release checksums, FFmpeg 9.1
 from its signed release tarball, with libwebp, libjxl and zlib only). The agent is the entrypoint.
 
 ```sh
@@ -552,8 +552,10 @@ golangci-lint run      # and with GOOS=linux
 pnpm --dir ui lint; pnpm --dir ui typecheck; pnpm --dir ui test
 ```
 
-- **API contract:** edit `proto/homecloud/agent/v3/agent.proto`, then `go tool buf lint` and
-  `go tool buf generate` (needs `pnpm install` in `ui/`, which pins `protoc-gen-es`). Generated
+- **API contract:** edit `proto/homecloud/agent/v3/agent.proto`, then `go tool -modfile=tools/go.mod buf lint`
+  and `go tool -modfile=tools/go.mod buf generate` (needs `pnpm install` in `ui/`, which pins
+  `protoc-gen-es`). The Buf CLI has its own tool module, `tools/go.mod`, so its dependencies stay
+  out of the agent's build. Generated
   code under `gen/` and `ui/src/gen/` is committed; CI fails if it is stale or breaks the API.
 - **Web app:** `pnpm --dir ui dev` serves it with hot reload and proxies the API and `/media` to
   the running agent, found through its discovery file; sign in with the code printed by

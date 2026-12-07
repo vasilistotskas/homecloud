@@ -297,42 +297,42 @@ Every non-official dependency was re-evaluated on 2026-10-06/07 (`notes/homeclou
 
 | Dependency | Version | Source |
 |---|---|---|
-| Go | 1.27.3 | https://go.dev/doc/devel/release |
-| modernc.org/sqlite | v1.61.0 | https://pkg.go.dev/modernc.org/sqlite?tab=versions |
+| Go | 1.27.4 | https://go.dev/doc/devel/release |
+| modernc.org/sqlite | v1.64.0 | https://pkg.go.dev/modernc.org/sqlite?tab=versions |
 | github.com/pelletier/go-toml/v2 | v2.4.3 | https://pkg.go.dev/github.com/pelletier/go-toml/v2?tab=versions |
-| golang.org/x/sys | v0.49.0 | https://pkg.go.dev/golang.org/x/sys?tab=versions (monitor GO-2026-5024) |
-| golang.org/x/net (publicsuffix) | v0.61.0 | https://proxy.golang.org/golang.org/x/net/@latest (fixes GO-2026-6617 since v0.60.0) |
-| golang.org/x/term (password prompt) | v0.47.0 | https://proxy.golang.org/golang.org/x/term/@latest |
-| golang.org/x/text (cases, unicode/norm: event search folds case and accents) | v0.43.0 | https://proxy.golang.org/golang.org/x/text/@latest |
+| golang.org/x/sys | v0.50.0 | https://pkg.go.dev/golang.org/x/sys?tab=versions (monitor GO-2026-5024) |
+| golang.org/x/net (publicsuffix) | v0.63.0 | https://proxy.golang.org/golang.org/x/net/@latest (fixes GO-2026-6617 since v0.60.0) |
+| golang.org/x/term (password prompt) | v0.48.0 | https://proxy.golang.org/golang.org/x/term/@latest |
+| golang.org/x/text (cases, unicode/norm: event search folds case and accents) | v0.44.0 | https://proxy.golang.org/golang.org/x/text/@latest |
 | github.com/google/go-cmp | v0.7.0 | https://pkg.go.dev/github.com/google/go-cmp?tab=versions |
 | connectrpc.com/connect/v2 (+ protoc-gen-connect-go) | v2.0.2 | https://github.com/connectrpc/connect-go/releases |
 | connectrpc.com/cors | v0.1.0 | https://github.com/connectrpc/cors-go/releases |
-| github.com/tus/tusd/v2 (handler, filestore, memorylocker: Files uploads, §8m) | v2.10.1 | https://github.com/tus/tusd/releases |
-| golang.org/x/exp (slog, only because tusd v2 logs through it, tus/tusd#1201) | v0.0.0-20261011100332-faecfb24eb49 | https://pkg.go.dev/golang.org/x/exp?tab=versions |
+| github.com/tus/tusd/v2 (handler, filestore, memorylocker: Files uploads, §8m) | v2.10.4 | https://github.com/tus/tusd/releases |
+| golang.org/x/exp (slog, only because tusd v2 logs through it, tus/tusd#1201) | v0.0.0-20261206190424-7640f1e0f9bf | https://pkg.go.dev/golang.org/x/exp?tab=versions |
 | google.golang.org/protobuf (+ protoc-gen-go) | v1.36.12 | https://github.com/protocolbuffers/protobuf-go/releases |
-| Buf CLI (Go tool) | v1.74.0 (v1.75.0 needs an unreleased protobuf-go commit) | https://github.com/bufbuild/buf/releases |
+| Buf CLI (Go tool in its own module, `tools/go.mod`) | v1.76.0 (it needs protobuf-go v1.37.0-rc.1, which its module keeps out of the agent's build) | https://github.com/bufbuild/buf/releases |
 | goversioninfo (Go tool: the CLI's Windows manifest) | v1.7.0 | https://github.com/josephspurrier/goversioninfo/releases |
 | React / react-dom | 19.3.1 | https://www.npmjs.com/package/react |
-| @fluentui/react-components / react-icons | 9.74.11 / 2.0.344 | https://www.npmjs.com/package/@fluentui/react-components |
-| @connectrpc/connect(-web) / connect-query | 2.2.0 / 2.3.1 | https://github.com/connectrpc/connect-es/releases |
-| @bufbuild/protobuf / protoc-gen-es | 2.16.0 | https://github.com/bufbuild/protobuf-es/releases |
+| @fluentui/react-components / react-icons | 9.75.3 / 2.0.347 | https://www.npmjs.com/package/@fluentui/react-components |
+| @connectrpc/connect(-web) / connect-query | 2.3.0 / 2.3.1 | https://github.com/connectrpc/connect-es/releases |
+| @bufbuild/protobuf / protoc-gen-es | 2.17.0 | https://github.com/bufbuild/protobuf-es/releases |
 | tus-js-client (Files uploads, §8m; 5.0 is still a pre-release) | 4.3.1 | https://github.com/tus/tus-js-client/releases |
-| @tanstack/react-query (peer of connect-query) | 5.104.5 | https://www.npmjs.com/package/@tanstack/react-query |
-| Vite / Vitest | 8.3.5 / 5.0.5 | https://www.npmjs.com/package/vite |
-| TypeScript (tsc) / typed lint | 7.0.2 / 6.0.x via @typescript/typescript6 | https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/ |
-| ESLint / typescript-eslint / Prettier | 10.13.0 / 8.72.0 / 3.9.10 | https://www.npmjs.com/package/eslint |
-| pnpm / Node.js (`devEngines.runtime`, checksum in the lockfile) | 12.15.0 / 24.22.1 (Node 26 is not LTS yet) | https://github.com/pnpm/pnpm/releases, https://nodejs.org/en/about/previous-releases |
-| @tauri-apps/plugin-log (web app) | 2.10.1 | https://www.npmjs.com/package/@tauri-apps/plugin-log |
-| Tauri (crate, CLI, api) | 2.12.5 / 2.12.4 / 2.12.4 | https://github.com/tauri-apps/tauri/releases |
-| Tauri plugins: single-instance / window-state / opener / log | 2.5.4 / 2.5.0 / 2.7.2 / 2.10.1 | https://crates.io/crates/tauri-plugin-opener |
-| keyring-core / windows-native-keyring-store / zbus-secret-service-keyring-store (crypto-rust) | 1.0.1 / 1.1.0 / 1.0.1 | https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring |
-| url / windows-sys (desktop, both already Tauri's) | 2.5.8 / 0.61.2 | https://crates.io/crates/url, https://crates.io/crates/windows-sys |
-| Rust | 1.99.1 | https://blog.rust-lang.org/releases/ |
+| @tanstack/react-query (peer of connect-query) | 5.108.5 | https://www.npmjs.com/package/@tanstack/react-query |
+| Vite / Vitest | 8.4.1 / 5.1.2 | https://www.npmjs.com/package/vite |
+| TypeScript (tsc) / typed lint | 7.0.2 / 6.0.x via @typescript/typescript6 (typescript-eslint's tsgo backend needs 7.1) | https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/ |
+| ESLint / typescript-eslint / Prettier | 10.16.0 / 8.74.0 / 3.10.2 | https://www.npmjs.com/package/eslint |
+| pnpm / Node.js (`devEngines.runtime`, checksum in the lockfile) | 12.26.0 / 26.14.0 (LTS since 2026-10-28) | https://github.com/pnpm/pnpm/releases, https://nodejs.org/en/about/previous-releases |
+| @tauri-apps/plugin-log (web app) | 2.10.2 | https://www.npmjs.com/package/@tauri-apps/plugin-log |
+| Tauri (crate, CLI, api) | 2.13.0 / 2.13.0 / 2.13.0 | https://github.com/tauri-apps/tauri/releases |
+| Tauri plugins: single-instance / window-state / opener / log | 2.5.5 / 2.5.1 / 2.7.3 / 2.10.2 | https://crates.io/crates/tauri-plugin-opener |
+| keyring-core / windows-native-keyring-store / zbus-secret-service-keyring-store (crypto-rust) | 1.1.0 / 1.1.0 / 1.0.1 | https://github.com/open-source-cooperative/keyring-rs/wiki/Keyring |
+| url / windows-sys (desktop, both already Tauri's) | 2.5.9 / 0.101.0 | https://crates.io/crates/url, https://crates.io/crates/windows-sys |
+| Rust | 1.100.1 (the desktop crate's dependencies need 1.94) | https://blog.rust-lang.org/releases/ |
 | github.com/godbus/dbus/v5 | v5.2.4 | https://github.com/godbus/dbus/releases |
 | dorny/paths-filter (CI) | v4.0.3 | https://github.com/dorny/paths-filter/releases |
-| FFmpeg (ffprobe + ffmpeg, one pin) | 9.0.2 (Windows: Gyan build; container: built from the signed release tarball, see Dockerfile) | https://www.gyan.dev/ffmpeg/builds/, https://ffmpeg.org/download.html |
-| Container base images (Dockerfile, pinned by digest) | ghcr.io/pnpm/pnpm:12.15.0, golang:1.27.3-trixie, debian:trixie-slim | https://github.com/pnpm/pnpm/pkgs/container/pnpm, https://hub.docker.com/_/debian |
-| tailscale/tailscale (deploy/compose.yaml, pinned by digest) | v1.104.2 | https://github.com/tailscale/tailscale/releases |
+| FFmpeg (ffprobe + ffmpeg, one pin) | 9.1 (Windows: Gyan build; container: built from the signed release tarball, see Dockerfile) | https://www.gyan.dev/ffmpeg/builds/, https://ffmpeg.org/download.html |
+| Container base images (Dockerfile, pinned by digest) | ghcr.io/pnpm/pnpm:12.26.0, golang:1.27.4-trixie, debian:trixie-slim | https://github.com/pnpm/pnpm/pkgs/container/pnpm, https://hub.docker.com/_/debian |
+| tailscale/tailscale (deploy/compose.yaml, pinned by digest) | v1.106.4 | https://github.com/tailscale/tailscale/releases |
 | golangci-lint | v2.15.0 | https://github.com/golangci/golangci-lint/releases |
 | kei | 0.26.0 | https://github.com/rhoopr/kei/releases/tag/v0.26.0 |
 | smartmontools (container image) | 7.5 (Debian `7.5-2~bpo13+1`, trixie-backports) | https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5, https://packages.debian.org/trixie-backports/smartmontools |

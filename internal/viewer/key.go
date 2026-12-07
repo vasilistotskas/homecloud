@@ -32,7 +32,7 @@ type Key string
 var ErrNoKey = errors.New("no viewer API key on this computer")
 
 // keyPattern is an Immich API key: 32 random bytes in base64 with its
-// non-word characters removed (Immich v3.3.5, CryptoRepository.randomBytesAsText).
+// non-word characters removed (Immich v3.4.2, CryptoRepository.randomBytesAsText).
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9]{1,43}$`)
 
 // ParseKey reads a key as Immich shows it once, when it is created.

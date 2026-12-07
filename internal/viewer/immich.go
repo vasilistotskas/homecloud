@@ -3,7 +3,7 @@
 // edit and its original as two items, and only the ledger knows which edit
 // belongs to which original, so the agent stacks them, the edit on top; and
 // Immich scans the folder only nightly, so the agent queues a scan when files
-// land. It uses Immich's API (v3.3.5) with a key granting Permissions.
+// land. It uses Immich's API (v3.4.2) with a key granting Permissions.
 package viewer
 
 import (

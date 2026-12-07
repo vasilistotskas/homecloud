@@ -14,7 +14,7 @@
 # pnpm's own image at the version ui/package.json's packageManager names (bump
 # both together, with pnpm self-update; Dependabot leaves this image alone),
 # which installs the Node.js that ui/package.json's devEngines.runtime pins.
-FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.15.0@sha256:d6148daf3ad2af8fa4ecd1aa06db73da32b2e37f63088987eea2fb375ee7f320 AS ui
+FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.26.0@sha256:a786cedd8eb12b4952d107fc1fd803b1f5dbd09bbe6b3ff324bdbabcb582e842 AS ui
 WORKDIR /src/ui
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
@@ -22,7 +22,7 @@ COPY ui/ ./
 RUN pnpm build
 
 # homecloud and homecloud-agent: pure Go, cross-compiled for the target.
-FROM --platform=$BUILDPLATFORM golang:1.27.3-trixie@sha256:fbb7ae40b62ff8afe31662df570d39b4f5052ac32b90dae8e60d7657a20a74f4 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
@@ -36,7 +36,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 # kei, the iCloud Photos downloader: its release binary, checked against the
 # release's published SHA-256 (kei v0.26.0 SHA256SUMS.txt).
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad AS kei
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS kei
 ARG TARGETARCH
 ARG KEI_VERSION=0.26.0
 ARG KEI_SHA256_AMD64=64375e0a8f924b9b20aee0dcafc5bc941df1cb8ead4b814a1d514065ad221cb4
@@ -58,11 +58,11 @@ RUN set -eu; \
 # libjxl (JPEG XL previews in DNG 1.7 files) and zlib (PNG); autodetection is
 # off so nothing else slips in. Only ffmpeg and ffprobe are built, without
 # network support.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad AS ffmpeg
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg
 ARG BUILDARCH
 ARG TARGETARCH
-ARG FFMPEG_VERSION=9.0.2
-ARG FFMPEG_SHA256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+ARG FFMPEG_VERSION=9.1
+ARG FFMPEG_SHA256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 # The native C compiler (FFmpeg's build tools run on the build machine) and,
 # for another architecture, Debian's cross compiler for the target.
 RUN set -eu; \
@@ -99,7 +99,7 @@ RUN set -eu; \
     make install
 
 # The runtime: Debian 13 (kei needs glibc 2.39 or newer).
-FROM debian:trixie-slim@sha256:62bd423aeee912639ca8ee681c2b762cb3e25137e0a92b20be455898a9f034ad
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 # smartctl reads the archive drives' health (drive_health.source = "smartctl")
 # in the smartctl sidecar, a container of its own (`homecloud smartctl serve`,
 # deploy/compose.yaml); the agent's container has neither the drives nor any

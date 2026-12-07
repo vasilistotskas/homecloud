@@ -1,6 +1,7 @@
-# minimatch < 11.0.1 is vulnerable (GHSA-g3hv-75wg-m249) and 10.x gets no fix.
-# ESLint 10 and typescript-eslint 8 ask for ^10 but use only what 11 kept
-# (Minimatch#match, minimatch(), the dot and flipNegate options). Remove once
-# ESLint depends on 11 (eslint/eslint#21463).
+# typescript-eslint 8.74 declares an optional peer on @typescript/native for
+# its experimental tsgo backend, which needs TypeScript 7.1 (only a release
+# candidate so far). Our @typescript/native is TypeScript 7.0, the compiler
+# `pnpm typecheck` runs, and the lint config does not use that backend, so the
+# peer is removed. Remove this once @typescript/native moves to 7.1.
 overrides:
-  "minimatch@10": 11.0.3
+  "@typescript-eslint/typescript-estree>@typescript/native:peer": "-"

@@ -4,9 +4,8 @@
 # first. The cooldown needs the release's publication date, which container
 # registries such as ghcr.io do not give: check an image update's age before
 # merging it.
-# Not covered: the JavaScript of the web app and the desktop shell (pnpm 12;
-# Dependabot supports pnpm 7 to 10), which CI checks with pnpm audit, and
-# pnpm itself (see the docker entry).
+# Not covered: pnpm and Node.js themselves, which move by hand together
+# (pnpm self-update, devEngines.runtime; see the docker entry).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -19,8 +18,9 @@ updates:
       actions:
         patterns: ["*"]
 
+  # The agent's module and the Buf CLI's own tool module (tools/go.mod).
   - package-ecosystem: gomod
-    directory: /
+    directories: ["/", "/tools"]
     schedule:
       interval: monthly
     cooldown:
@@ -28,6 +28,24 @@ updates:
     groups:
       go:
         patterns: ["*"]
+
+  # The web app and the desktop shell's Tauri CLI (pnpm 12). pnpm holds back
+  # any package published less than a day before (minimumReleaseAge), a
+  # transitive one included, which Dependabot's cooldown does not reach: if a
+  # pull request's install is refused for that, rebase it a day later.
+  - package-ecosystem: npm
+    directories: ["/ui", "/desktop"]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      javascript:
+        patterns: ["*"]
+    # Node.js's types follow the major that devEngines.runtime pins.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: cargo
     directory: /desktop/src-tauri

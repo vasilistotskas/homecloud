@@ -19,7 +19,7 @@ import (
 
 const testKey = Key("abcDEF0123456789abcDEF0123456789abcDEF01234")
 
-// fakeImmich answers the calls the agent makes, as Immich v3.3.5 does.
+// fakeImmich answers the calls the agent makes, as Immich v3.4.2 does.
 type fakeImmich struct {
 	t           *testing.T
 	mu          sync.Mutex
