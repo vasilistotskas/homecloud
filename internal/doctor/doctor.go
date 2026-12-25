@@ -28,6 +28,8 @@ import (
 
 // Result is the outcome of one check.
 type Result struct {
+	// Name says what was checked. It goes into push alerts, so it names no
+	// folder, account or anything else of the owner's.
 	Name   string
 	Detail string
 	Err    error
@@ -67,7 +69,7 @@ func Run(ctx context.Context, cfg *config.Config) []Result {
 		results = append(results, checkOffsite(ctx, cfg.Offsite)...)
 	}
 	for _, l := range cfg.Files.Locations {
-		results = append(results, checkDir("files location "+l.Name, l.Path))
+		results = append(results, checkDir("files location", l.Path))
 	}
 	return append(results, checkIPhoneBackupDirs(cfg)...)
 }
@@ -146,6 +148,17 @@ func Err(results []Result) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Failed names the checks in results that failed, each once.
+func Failed(results []Result) []string {
+	var names []string
+	for _, r := range results {
+		if !r.OK() && !slices.Contains(names, r.Name) {
+			names = append(names, r.Name)
+		}
+	}
+	return names
 }
 
 func checkDir(name, path string) Result {

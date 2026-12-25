@@ -516,6 +516,11 @@ path it validated. Every key is required; the schema is `internal/config`.
 owns: while it runs they refuse, and the same actions are in the app (Sync now, Quarantine →
 Release or Repair).
 
+When the agent cannot start (the archive drive is missing, a program is not at its pinned version) it
+sends the alert "homecloud: not running" with the names of the checks that failed, at most every
+`notify.repeat_every`, and is started again within minutes. `homecloud doctor` shows the details. A
+configuration it cannot read, or a computer that is off, sends nothing.
+
 When kei's Apple session expires the agent alerts every `notify.repeat_every`; re-authenticate with
 `kei login --config <kei config>` and approve the code on a trusted device.
 

@@ -59,10 +59,15 @@ func run() (err error) {
 		return fmt.Errorf("acquire instance lock: %w", err)
 	}
 	defer func() { err = errors.Join(err, lock.Release()) }()
+	return runAgent(os.Args[1:])
+}
 
+// runAgent runs the agent until it is told to stop; the caller holds the
+// instance lock.
+func runAgent(args []string) (err error) {
 	flags := flag.NewFlagSet("homecloud-agent", flag.ContinueOnError)
 	configFlag := flags.String("config", "", "path to the homecloud TOML config (default: $"+config.EnvPath+", then the per-user config dir)")
-	if err = flags.Parse(os.Args[1:]); err != nil {
+	if err = flags.Parse(args); err != nil {
 		return fmt.Errorf("parse arguments: %w", err)
 	}
 	cfgPath, err := config.Resolve(*configFlag)
@@ -80,6 +85,11 @@ func run() (err error) {
 	}
 	defer func() { err = errors.Join(err, logs.Close()) }()
 	log := logs.log
+	notifier := notify.New(cfg.Notify)
+	alert, err := newStartAlert(cfg.Notify, notifier)
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	log.InfoContext(ctx, "homecloud-agent starting", "version", version, "pid", os.Getpid(), "config", cfgPath)
@@ -87,11 +97,21 @@ func run() (err error) {
 	// ended without notice (logoff, shutdown, schtasks /End), which writes no
 	// line: the next start reports the runs it left unfinished.
 	started := false
+	var failedChecks []string
 	defer func() {
 		end := context.WithoutCancel(ctx)
 		switch {
 		case err != nil && !started:
 			log.ErrorContext(end, "homecloud-agent not started", "err", err)
+			if ctx.Err() != nil {
+				break // told to stop while starting
+			}
+			sent, alertErr := alert.refused(end, failedChecks)
+			if alertErr != nil {
+				log.ErrorContext(end, "alert about the refused start", "sent", sent, "err", alertErr)
+			} else if sent {
+				log.InfoContext(end, "alert sent about the refused start")
+			}
 		case err != nil:
 			log.ErrorContext(end, "homecloud-agent stopped", "err", err)
 		default:
@@ -136,7 +156,9 @@ func run() (err error) {
 		}
 	}
 
-	if doctorErr := doctor.Err(doctor.Run(ctx, cfg)); doctorErr != nil {
+	checks := doctor.Run(ctx, cfg)
+	if doctorErr := doctor.Err(checks); doctorErr != nil {
+		failedChecks = doctor.Failed(checks)
 		return fmt.Errorf("environment checks (homecloud doctor): %w", doctorErr)
 	}
 
@@ -146,7 +168,6 @@ func run() (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 
-	notifier := notify.New(cfg.Notify)
 	renderer := thumbs.New(cfg.FFmpeg, app.ThumbnailDir(cfg), log)
 	// The cache is derived data: a failed prune costs disk space, not correctness.
 	if removed, pruneErr := renderer.Prune(); pruneErr != nil {
@@ -170,6 +191,9 @@ func run() (err error) {
 		log.ErrorContext(ctx, "service manager not told the agent is ready", "err", readyErr)
 	}
 	started = true
+	if clearErr := alert.started(); clearErr != nil {
+		log.ErrorContext(ctx, "the next refused start may not alert", "err", clearErr)
+	}
 	runErr := agent.Run(ctx)
 	if stopErr := platform.NotifyStopping(); stopErr != nil {
 		log.ErrorContext(ctx, "service manager not told the agent is stopping", "err", stopErr)

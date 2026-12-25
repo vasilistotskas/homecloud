@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +150,13 @@ func TestCheckPushKey(t *testing.T) {
 	}
 	if r := checkPushKey(); r.OK() {
 		t.Fatalf("a malformed key passed: %+v", r)
+	}
+}
+
+func TestFailedNamesEachCheckOnce(t *testing.T) {
+	bad := errors.New("no")
+	got := Failed([]Result{{Name: "archive"}, {Name: "drive health", Err: bad}, {Name: "files location", Err: bad}, {Name: "files location", Err: bad}})
+	if want := []string{"drive health", "files location"}; !slices.Equal(got, want) {
+		t.Fatalf("Failed = %q, want %q", got, want)
 	}
 }
