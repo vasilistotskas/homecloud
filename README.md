@@ -385,8 +385,8 @@ of RAM, and downloads its search models (1.7 GB) on first use. Then:
      `photos_path = "/mnt/archive/Photos"`.
    - `homecloud doctor` then checks the key and that a library imports that path.
 
-Point the Immich iPhone app at the same address, and leave its backup off. Its settings come from
-`deploy/immich.json` (the version check is off), so they cannot be changed in the web UI.
+Point the Immich iPhone app at the same address, and leave its backup off. The version check is off
+in `deploy/immich.json`, so the web UI cannot turn it on; every other setting can be changed there.
 
 **iPhone backups on a NAS:** Apple's Devices app keeps backing up to the PC, and the PC sends
 each finished backup to the NAS. Create a shared folder in UGOS (say `homecloud-iphone`, the

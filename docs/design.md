@@ -477,6 +477,7 @@ Immich v3.3.5 (server, machine learning, Valkey and Immich's Postgres, all pinne
   - The version check is on by default, and the API turns it off.
   - On a Docker `internal` network (no gateway), the stack still works once the models are in place: the API, CLIP search (the text model loads from the cache) and thumbnail jobs, with no DNS or connection errors.
   - Map tiles come from `tiles.immich.cloud`, fetched by the browser or app, not the server. Reverse geocoding is local.
+- **Immich v4.0.1 with Postgres 19 (rechecked 2026-12-25):** the compose files as written, with a small sample: the agent's permissions, library lookup, scan and stacking work, a second stacking pass changes nothing, and `Photos/Hidden` is not imported. A stack lists its assets only once Immich has read their metadata, so a pass right after an import may stack a pair again, to the same result.
 - **RAM on this PC (16 GB, 16 cores), idle after indexing:** server 2.2 GB (3.1 GB while indexing), machine learning 1.0 GB, Postgres 0.4 GB, Valkey 18 MB, about 3.7 GB in total. The NAS has not been measured.
 - **Not applicable:** HEIC over 16 MB (Immich #30876). The archive's largest HEIC is 11.9 MB.
 - **PhotoPrism:** not run. Its docs list no native iOS app, only a PWA (which needs its own HTTPS domain) and third-party apps (PhotoSync, Stream, Photoflare, Prismatic). The deciding requirement is browsing the archive from the iPhone without storing it there, which Immich's own iOS app does.
