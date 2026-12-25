@@ -124,6 +124,15 @@ func TestDriveSyncAlertsWhenItKeepsFailing(t *testing.T) {
 	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
 	agent, n, _ := verifiedAgent(t, &clock)
 	agent.icloudSession = func() (string, error) { return "", errors.New("no answer") }
+	// The sync before was fine.
+	id, err := agent.db.StartRun(context.Background(), DriveSyncRunKind, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.db.FinishRun(context.Background(), id, true, DriveSyncReport{Outcome: DriveOutcomeOK}, clock); err != nil {
+		t.Fatal(err)
+	}
+	clock = clock.Add(24 * time.Hour)
 	for i, want := range []int{0, 1, 1} {
 		if err := agent.maintain(context.Background()); err != nil {
 			t.Fatal(err)

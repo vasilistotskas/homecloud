@@ -134,6 +134,50 @@ func TestRepairAbandonedWhenKeiKeepsItsRecord(t *testing.T) {
 	}
 }
 
+func TestRestoreFindsAFilePutBackBeforeAStop(t *testing.T) {
+	agent, _, clock, root := quarantinedAgent(t)
+	repairs, err := agent.db.Repairs(context.Background())
+	if err != nil || len(repairs) != 1 {
+		t.Fatalf("repairs = %+v, %v", repairs, err)
+	}
+	archive, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close() //nolint:errcheck // read-only use in a test
+	photo, kept := fixturePhoto(root), damagedCopy(root, *clock)
+	p := repairs[0]
+	if p.KeptAs, err = agent.setAside(archive, p); err != nil {
+		t.Fatal(err)
+	}
+	// The second call is the cycle after one that stopped before closing the
+	// repair.
+	for call := range 2 {
+		if err := agent.restore(archive, p); err != nil {
+			t.Fatalf("restore %d: %v", call+1, err)
+		}
+		if _, err := os.Stat(photo); err != nil {
+			t.Fatalf("restore %d: the file is not back: %v", call+1, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, DamagedDir)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("restore %d: the emptied %s folder is left: %v", call+1, DamagedDir, err)
+		}
+	}
+	// Two files: neither may be lost.
+	if err := os.MkdirAll(filepath.Dir(kept), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(kept, []byte("another"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.restore(archive, p); err == nil || !strings.Contains(err.Error(), "both are kept") {
+		t.Fatalf("restore over a file = %v", err)
+	}
+	if got, err := os.ReadFile(kept); err != nil || string(got) != "another" { //nolint:gosec // the test's own file
+		t.Fatalf("set-aside file = %q, %v", got, err)
+	}
+}
+
 func TestSetAsideFindsAFileMovedBeforeAStop(t *testing.T) {
 	agent, _, clock, root := quarantinedAgent(t)
 	ctx := context.Background()

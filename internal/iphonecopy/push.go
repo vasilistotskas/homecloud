@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/vasilistotskas/homecloud/internal/iphonebackup"
-	"github.com/vasilistotskas/homecloud/internal/platform"
 )
 
 // A backup reaches an archive on another device (a NAS) through an incoming
@@ -247,6 +246,13 @@ func readSmall(root *os.Root, name string, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("open %s: %w", name, err)
 	}
 	defer f.Close() //nolint:errcheck // read-only
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", name, err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", name)
+	}
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", name, err)
@@ -340,6 +346,18 @@ func (a *Archive) Ingest(ctx context.Context, incoming string, key PushKey, now 
 type refusedPush struct{ err error }
 
 func (r refusedPush) Error() string { return r.err.Error() }
+func (r refusedPush) Unwrap() error { return r.err }
+
+// pushFault makes err, met while reading a push, a refusal of that push,
+// unless it is an I/O error: that says nothing of the push (the share or the
+// drive failed), which is then kept and tried again. A file that is missing
+// from the push is the push's own fault.
+func pushFault(err error) error {
+	if _, io := errors.AsType[*fs.PathError](err); io && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return refusedPush{err}
+}
 
 // pushed is one committed push and what checking it needs.
 type pushed struct {
@@ -351,9 +369,9 @@ type pushed struct {
 // maxSignatureBytes bounds a signature file (64 hex digits and a newline).
 const maxSignatureBytes = 1 << 10
 
-// ingestOne takes one push in. A push that cannot be taken in fails with a
-// refusedPush; other errors are problems with the archive itself, and keep
-// the push. A push the archive holds already returns a zero Ingested.
+// ingestOne takes one push in. A push at fault (unsigned, incomplete, not what
+// its manifest says, not a healthy backup) fails with a refusedPush; other
+// errors are problems with the archive, the share or a drive, and keep it. A push the archive holds already returns a zero Ingested.
 func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base func(string) (*Snapshot, error)) (Ingested, error) {
 	udid, stamp := p.udid, p.stamp
 	t, err := ParseStamp(stamp)
@@ -366,11 +384,11 @@ func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base fun
 	}
 	raw, err := readSmall(in, udid+"/"+stamp+manifestExt, maxManifestBytes)
 	if err != nil {
-		return Ingested{}, refusedPush{err}
+		return Ingested{}, pushFault(err)
 	}
 	sig, err := readSmall(in, udid+"/"+stamp+signatureExt, maxSignatureBytes)
 	if err != nil {
-		return Ingested{}, refusedPush{fmt.Errorf("the push is not signed: %w", err)}
+		return Ingested{}, pushFault(fmt.Errorf("the push is not signed: %w", err))
 	}
 	if !p.key.verify(udid, stamp, raw, sig) {
 		return Ingested{}, refusedPush{errors.New("the push is not signed with this archive's push key (homecloud iphone push-key)")}
@@ -386,28 +404,34 @@ func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base fun
 	open := func(rel string) (io.ReadCloser, error) {
 		f, openErr := in.Open(udid + "/" + stamp + "/" + rel)
 		if openErr != nil {
-			return nil, openErr //nolint:wrapcheck // wrapped by the copy
+			return nil, pushFault(openErr)
 		}
-		if info, statErr := f.Stat(); statErr != nil || !info.Mode().IsRegular() {
-			return nil, errors.Join(fmt.Errorf("%s is not a regular file", rel), statErr, f.Close())
+		info, statErr := f.Stat()
+		switch {
+		case statErr != nil:
+			return nil, errors.Join(statErr, f.Close())
+		case !info.Mode().IsRegular():
+			return nil, errors.Join(refusedPush{fmt.Errorf("%s is not a regular file", rel)}, f.Close())
 		}
 		return f, nil
 	}
-	check := func() error { return checkPushed(ctx, a.Path(udid+"/"+PartialPrefix+stamp), udid, t, p.now) }
+	check := func() error {
+		if checkErr := checkPushed(ctx, a.Path(udid+"/"+PartialPrefix+stamp), udid, t, p.now); checkErr != nil {
+			return pushFault(checkErr)
+		}
+		return nil
+	}
 	snap, st, err := a.add(ctx, udid, t, m, b, open, check)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return Ingested{}, fmt.Errorf("ingest cancelled: %w", ctxErr)
 		}
-		if platform.IsDiskFull(err) {
-			return Ingested{}, errors.Join(fmt.Errorf("the archive volume is full; the push of %s is kept", stamp), err,
-				a.root.RemoveAll(udid+"/"+PartialPrefix+stamp))
+		// Whatever went wrong, no half copy stays in the archive.
+		rmErr := a.root.RemoveAll(udid + "/" + PartialPrefix + stamp)
+		if _, refused := errors.AsType[refusedPush](err); rmErr == nil && (refused || errors.Is(err, ErrMismatch)) {
+			return Ingested{}, refusedPush{err}
 		}
-		// Clear what the refused push left in the archive.
-		if rmErr := a.root.RemoveAll(udid + "/" + PartialPrefix + stamp); rmErr != nil {
-			return Ingested{}, fmt.Errorf("remove refused copy %s: %w", stamp, rmErr)
-		}
-		return Ingested{}, refusedPush{err}
+		return Ingested{}, errors.Join(fmt.Errorf("the push of %s could not be taken in and is kept: %w", stamp, err), rmErr)
 	}
 	return Ingested{UDID: udid, Stamp: stamp, Snapshot: snap, Stats: st}, nil
 }
@@ -419,7 +443,10 @@ func (a *Archive) ingestOne(ctx context.Context, in *os.Root, p pushed, base fun
 // pushes could otherwise file any backup anywhere.
 func checkPushed(ctx context.Context, dir, udid string, t, now time.Time) error {
 	b := iphonebackup.Inspect(ctx, dir, udid)
-	if b.Err == nil && b.UDID != udid {
+	if b.Err != nil {
+		return fmt.Errorf("the pushed backup is not a healthy backup: %w", b.Err)
+	}
+	if b.UDID != udid {
 		return fmt.Errorf("the pushed backup is of device %s, not %s", b.UDID, udid)
 	}
 	v, _ := iphonebackup.Judge(b, 0, iphonebackup.Record{}, iphonebackup.Policy{MaxAge: math.MaxInt64}, now)

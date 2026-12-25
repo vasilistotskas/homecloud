@@ -376,7 +376,7 @@ func (a *Archive) Prune(udid string, keep int) ([]Snapshot, error) {
 // a hard link is read once.
 func (a *Archive) Verify(ctx context.Context, snaps []Snapshot) (map[string][]string, error) {
 	damaged := map[string][]string{}
-	checked := map[platform.FileIdentity]bool{}
+	checked := map[platform.FileIdentity]Digest{}
 	buf := make([]byte, readBuffer)
 	for _, s := range snaps {
 		m, err := a.Manifest(s)
@@ -401,7 +401,7 @@ func (a *Archive) Verify(ctx context.Context, snaps []Snapshot) (map[string][]st
 // readBuffer is the chunk files are hashed in.
 const readBuffer = 1 << 20
 
-func (a *Archive) verifyFile(rel string, want Digest, checked map[platform.FileIdentity]bool, buf []byte) (bool, error) {
+func (a *Archive) verifyFile(rel string, want Digest, checked map[platform.FileIdentity]Digest, buf []byte) (bool, error) {
 	f, err := a.root.Open(rel)
 	if err != nil {
 		return false, fmt.Errorf("open %s: %w", rel, err)
@@ -411,18 +411,16 @@ func (a *Archive) verifyFile(rel string, want Digest, checked map[platform.FileI
 	if err != nil {
 		return false, err
 	}
-	if checked[id] {
-		return true, nil
+	// The digest is kept, not a verdict: each manifest is held to its own.
+	if got, ok := checked[id]; ok {
+		return got == want, nil
 	}
 	h := sha256.New()
 	if _, err := io.CopyBuffer(h, f, buf); err != nil {
 		return false, fmt.Errorf("read %s: %w", rel, err)
 	}
-	if Digest(h.Sum(nil)) != want {
-		return false, nil
-	}
-	checked[id] = true
-	return true, nil
+	checked[id] = Digest(h.Sum(nil))
+	return checked[id] == want, nil
 }
 
 // writeFile writes data to a new file name in root and flushes it to disk.

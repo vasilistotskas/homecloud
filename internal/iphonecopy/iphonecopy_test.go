@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/iphonebackup"
 	"github.com/vasilistotskas/homecloud/internal/iphonebackup/iphonebackuptest"
 	"github.com/vasilistotskas/homecloud/internal/platform"
+	"github.com/vasilistotskas/homecloud/internal/platform/platformtest"
 )
 
 const udid = "00008110-001A2B3C4D5E801E"
@@ -217,6 +219,77 @@ func TestRecover(t *testing.T) {
 	entries, err := os.ReadDir(a.Path(udid))
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("entries after recovery = %v, %v", entries, err)
+	}
+}
+
+// Trouble with the archive or the share is no fault of the push: it is kept,
+// nothing of it stays in the archive, and it is taken in once that is over.
+func TestIngestKeepsAPushItCouldNotTakeIn(t *testing.T) {
+	ctx := t.Context()
+	for _, tc := range []struct {
+		name  string
+		spoil func(t *testing.T, pushed string) (base func(string) (*Snapshot, error), restore func())
+	}{
+		{"the archive's own copy is unreadable", func(*testing.T, string) (func(string) (*Snapshot, error), func()) {
+			gone := Snapshot{UDID: udid, Stamp: Stamp(t1.Add(-time.Hour))}
+			return func(string) (*Snapshot, error) { return &gone, nil }, func() {}
+		}},
+		{"a pushed file cannot be read", func(t *testing.T, pushed string) (func(string) (*Snapshot, error), func()) {
+			return nil, platformtest.Unreadable(t, filepath.Join(pushed, "ff", "ffeeddcc"))
+		}},
+		{"the pushed manifest cannot be read", func(t *testing.T, pushed string) (func(string) (*Snapshot, error), func()) {
+			return nil, platformtest.Unreadable(t, pushed+manifestExt)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := openArchive(t)
+			incoming := t.TempDir()
+			if _, err := Push(ctx, backup(t, t.TempDir(), t1, "v1"), incoming, testKey); err != nil {
+				t.Fatal(err)
+			}
+			base, restore := tc.spoil(t, filepath.Join(incoming, udid, Stamp(t1)))
+			if base == nil {
+				base = newest(a)
+			}
+			if got, err := a.Ingest(ctx, incoming, testKey, testNow, base); err == nil || len(got) != 0 {
+				t.Fatalf("ingest = %+v, %v; want an error and nothing refused", got, err)
+			}
+			if left, err := filepath.Glob(a.Path(udid + "/" + PartialPrefix + "*")); err != nil || len(left) != 0 {
+				t.Fatalf("left in the archive: %q, %v", left, err)
+			}
+			restore()
+			got, err := a.Ingest(ctx, incoming, testKey, testNow, newest(a))
+			if err != nil || len(got) != 1 || got[0].Err != nil || got[0].Stats.Copied != 7 {
+				t.Fatalf("ingest again = %+v, %v; want the kept push taken in", got, err)
+			}
+		})
+	}
+}
+
+// Two copies that share a file are each held to their own manifest.
+func TestVerifyHoldsASharedFileToEachManifest(t *testing.T) {
+	ctx := t.Context()
+	a := openArchive(t)
+	s1, _, err := a.CopyLocal(ctx, backup(t, t.TempDir(), t1, "v1"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, stats, err := a.CopyLocal(ctx, backup(t, t.TempDir(), t1.Add(time.Hour), "v2"), &s1)
+	if err != nil || stats.Linked == 0 {
+		t.Fatalf("second copy shares nothing: %+v, %v", stats, err)
+	}
+	m, err := a.Manifest(s1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const shared = "12/12345678"
+	m[shared] = Digest{1}
+	if err = os.WriteFile(a.Path(s1.manifest()), m.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	damaged, err := a.Verify(ctx, []Snapshot{s2, s1})
+	if err != nil || len(damaged[s2.Stamp]) != 0 || !slices.Equal(damaged[s1.Stamp], []string{shared}) {
+		t.Fatalf("damaged = %v, %v; want only the older copy's %s", damaged, err, shared)
 	}
 }
 

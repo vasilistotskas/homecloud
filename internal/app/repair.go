@@ -173,20 +173,28 @@ func (a *Agent) setAside(root *os.Root, p ledger.RepairRendition) (string, error
 }
 
 // restore moves the set-aside file of p back to its recorded path and removes
-// the folders it leaves empty, DamagedDir included.
+// the folders it leaves empty, DamagedDir included. A file already moved back
+// by an earlier attempt, which stopped before the repair was closed, is found
+// there. When both exist, neither is touched.
 func (a *Agent) restore(root *os.Root, p ledger.RepairRendition) error {
 	dest, err := archivePath(a.cfg.Storage.Root, p.LocalPath)
 	if err != nil {
 		return err
 	}
 	kept := filepath.FromSlash(p.KeptAs)
-	if _, err := root.Lstat(dest); err == nil {
+	destInfo, destErr := root.Lstat(dest)
+	_, keptErr := root.Lstat(kept)
+	switch {
+	case destErr == nil && keptErr == nil:
 		return fmt.Errorf("put back %s: a file is at %s again; both are kept", p.KeptAs, p.LocalPath)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("check %s: %w", p.LocalPath, err)
-	}
-	if err := root.Rename(kept, dest); err != nil {
-		return fmt.Errorf("put back %s: %w", p.KeptAs, err)
+	case destErr == nil && errors.Is(keptErr, fs.ErrNotExist) && destInfo.Mode().IsRegular():
+		// Put back already.
+	case errors.Is(destErr, fs.ErrNotExist):
+		if err := root.Rename(kept, dest); err != nil {
+			return fmt.Errorf("put back %s: %w", p.KeptAs, err)
+		}
+	default:
+		return fmt.Errorf("put back %s to %s: %w", p.KeptAs, p.LocalPath, errors.Join(destErr, keptErr))
 	}
 	removeEmptyFolders(root, filepath.Dir(kept))
 	return nil
