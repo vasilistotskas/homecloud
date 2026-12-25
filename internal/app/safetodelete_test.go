@@ -3,15 +3,18 @@ package app
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	_ "time/tzdata" // the test loads Europe/Athens wherever it runs
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/export"
 	"github.com/vasilistotskas/homecloud/internal/health"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
@@ -20,6 +23,41 @@ import (
 )
 
 type archivedAssets []ledger.ArchivedAsset
+
+// safeLedger is a ledger of assets with these off-site runs, oldest first.
+type safeLedger struct {
+	archivedAssets
+	runs []ledger.Run
+}
+
+func (l safeLedger) last(match func(ledger.Run) bool) (ledger.Run, error) {
+	for _, r := range slices.Backward(l.runs) {
+		if match(r) {
+			return r, nil
+		}
+	}
+	return ledger.Run{}, ledger.ErrNotFound
+}
+
+func (l safeLedger) LastOKRun(context.Context, string) (ledger.Run, error) {
+	return l.last(func(r ledger.Run) bool { return r.OK != nil && *r.OK })
+}
+
+func (l safeLedger) LastCompletedRun(context.Context, string) (ledger.Run, error) {
+	return l.last(func(r ledger.Run) bool { return !strings.Contains(r.Detail, `"error"`) })
+}
+
+func (l safeLedger) FirstRun(context.Context, string) (ledger.Run, error) {
+	return l.last(func(r ledger.Run) bool { return r.ID == l.runs[0].ID })
+}
+
+// safeConfig is a configuration with a minimum age of a year and no off-site copy.
+func safeConfig() *config.Config {
+	cfg := &config.Config{}
+	cfg.SafeToDelete.MinAge = config.Duration(365 * 24 * time.Hour)
+	cfg.SafeToDelete.HealthMaxAge = config.Duration(24 * time.Hour)
+	return cfg
+}
 
 func (s archivedAssets) EachArchivedAsset(_ context.Context, fn func(ledger.ArchivedAsset) error) error {
 	for _, a := range s {
@@ -65,7 +103,7 @@ func TestBuildSafeToDelete(t *testing.T) {
 	}
 	ok := health.Report{State: health.StateOK, CheckedAt: now}
 
-	r, err := BuildSafeToDelete(context.Background(), db, 365*24*time.Hour, ok, now)
+	r, err := BuildSafeToDelete(context.Background(), safeLedger{archivedAssets: db}, safeConfig(), ok, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +138,7 @@ func TestBuildSafeToDelete(t *testing.T) {
 
 	undated := archivedPhoto("D", old, old, verified, 5)
 	undated.CreatedAt = nil
-	r, err = BuildSafeToDelete(context.Background(), archivedAssets{db[0], undated}, 365*24*time.Hour, ok, now)
+	r, err = BuildSafeToDelete(context.Background(), safeLedger{archivedAssets: archivedAssets{db[0], undated}}, safeConfig(), ok, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,14 +168,69 @@ func TestSafeToDeleteWithheldUnlessStorageHealthy(t *testing.T) {
 			health.Report{State: health.StateUnavailable, Reasons: []string{"no drive found under the archive"}},
 			"the archive drive's health is unavailable: no drive found under the archive",
 		},
+		{
+			"checked too long ago",
+			health.Report{State: health.StateOK, CheckedAt: now.Add(-25 * time.Hour)},
+			"the archive drive's health was last checked at 2026-10-09T11:00:00Z",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r, err := BuildSafeToDelete(context.Background(), db, 365*24*time.Hour, tc.storage, now)
+			r, err := BuildSafeToDelete(context.Background(), safeLedger{archivedAssets: db}, safeConfig(), tc.storage, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if r.Withheld != tc.withheld || len(r.Items) != 0 || r.Counts[policy.Eligible] != 1 {
 				t.Fatalf("report = withheld %q, %d items, counts %v", r.Withheld, len(r.Items), r.Counts)
+			}
+		})
+	}
+}
+
+// With an off-site copy configured, the list needs one that is complete,
+// undamaged and recent, and only items it holds are on it.
+func TestSafeToDeleteNeedsTheOffsiteCopy(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-2 * 365 * 24 * time.Hour)
+	run := func(id int64, ago time.Duration, ok bool, detail string) ledger.Run {
+		end := now.Add(-ago)
+		return ledger.Run{ID: id, StartedAt: end.Add(-time.Hour), FinishedAt: &end, OK: &ok, Detail: detail}
+	}
+	good := run(1, 2*time.Hour, true, `{"outcome":"ok"}`)
+	inCopy := archivedPhoto("IN", old, old, good.StartedAt.Add(-time.Second), 1)
+	during := archivedPhoto("DURING", old, old, good.StartedAt, 1)
+	for _, a := range []*ledger.ArchivedAsset{&inCopy, &during} {
+		scrubbed := now.Add(-time.Minute)
+		a.Renditions[0].ConfirmedAt = &scrubbed
+	}
+	cfg := safeConfig()
+	cfg.Offsite.Repository = "rclone:x:y"
+	cfg.Offsite.StaleAfter = config.Duration(72 * time.Hour)
+	for _, tc := range []struct {
+		name     string
+		runs     []ledger.Run
+		withheld string
+		listed   []string
+	}{
+		{"current", []ledger.Run{good}, "", []string{"IN"}},
+		{"never completed", nil, "the off-site copy has not been completed and checked yet", nil},
+		{"only failed", []ledger.Run{run(1, time.Hour, false, `{"error":"x"}`)}, "the off-site copy has not been completed and checked yet", nil},
+		{"damaged since", []ledger.Run{good, run(2, time.Hour, false, `{"outcome":"damaged"}`)}, "the last check of the off-site copy found a problem", nil},
+		{"failed since, still recent", []ledger.Run{good, run(2, time.Hour, false, `{"error":"no network"}`)}, "", []string{"IN"}},
+		{"good again after damage", []ledger.Run{run(0, 9*time.Hour, false, `{"outcome":"damaged"}`), good}, "", []string{"IN"}},
+		{"out of date", []ledger.Run{run(1, 72*time.Hour, true, `{"outcome":"ok"}`)}, "the off-site copy is out of date", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := safeLedger{archivedAssets{inCopy, during}, tc.runs}
+			r, err := BuildSafeToDelete(context.Background(), db, cfg, health.Report{State: health.StateOK, CheckedAt: now}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, a := range r.Items {
+				ids = append(ids, a.AssetID)
+			}
+			if r.Withheld != tc.withheld || !slices.Equal(ids, tc.listed) || !r.Offsite {
+				t.Fatalf("withheld %q, listed %q, off-site %v; want %q, %q", r.Withheld, ids, r.Offsite, tc.withheld, tc.listed)
 			}
 		})
 	}
@@ -161,9 +254,76 @@ func readSafeToDelete(t *testing.T, a *Agent) []string {
 	}
 	ids := []string{}
 	for _, row := range rows[1:] {
-		ids = append(ids, row[len(row)-1])
+		ids = append(ids, row[slices.Index(rows[0], "asset_id")])
 	}
 	return ids
+}
+
+// A scrub that finds a damaged file takes it off the CSV at once, not at the
+// next cycle.
+func TestScrubTakesDamagedItemsOffTheList(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, _, photo := verifiedAgent(t, &clock)
+	ctx := context.Background()
+	for _, step := range []struct {
+		damage bool
+		want   []string
+	}{{false, []string{"A1"}}, {true, []string{}}} {
+		if step.damage {
+			if err := os.WriteFile(photo, []byte("bit rot"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clock = clock.Add(agent.cfg.Schedule.ScrubInterval.Std())
+		// The clock moved past the last storage check; a cycle makes one.
+		if err := agent.checkStorage(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := agent.maintain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := readSafeToDelete(t, agent); !slices.Equal(got, step.want) {
+			t.Fatalf("damaged %v: listed %q, want %q", step.damage, got, step.want)
+		}
+	}
+}
+
+// A cycle that cannot read kei's manifest still checks the drive, so the list
+// does not live on an old reading.
+func TestFailedIngestStillChecksTheDrive(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, _, _ := verifiedAgent(t, &clock)
+	ctx := context.Background()
+	broken := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(broken, []byte("not a manifest"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOMECLOUD_FAKE_KEI_MANIFEST", broken)
+	agent.readDrive = func(context.Context, platform.Drive) (platform.DriveHealth, error) {
+		return platform.DriveHealth{Protocol: "NVMe", Warnings: []string{"spare"}}, nil
+	}
+	clock = clock.Add(time.Hour)
+	if err := agent.Cycle(ctx); err == nil {
+		t.Fatal("the cycle did not report the broken manifest")
+	}
+	if st, _ := agent.hub.Snapshot(); st.Storage.State != health.StateFailing || !st.Storage.CheckedAt.Equal(clock) {
+		t.Fatalf("storage %+v; want the drive checked at %s", st.Storage, clock)
+	}
+}
+
+// Nothing stays "safe" on the last reading of a drive that is gone.
+func TestMissingArchiveWithholdsTheList(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, _, _ := verifiedAgent(t, &clock)
+	agent.checkArchive = func() error { return errors.New("not there") }
+	if err := agent.Cycle(context.Background()); err == nil {
+		t.Fatal("a cycle ran without the archive")
+	}
+	st, _ := agent.hub.Snapshot()
+	r, err := BuildSafeToDelete(context.Background(), agent.db, agent.cfg, st.Storage, clock)
+	if want := "the archive drive's health is unavailable: the archive drive is not available"; err != nil || r.Withheld != want {
+		t.Fatalf("withheld %q, %v; want %q", r.Withheld, err, want)
+	}
 }
 
 func TestCycleExportsSafeToDelete(t *testing.T) {
@@ -176,9 +336,6 @@ func TestCycleExportsSafeToDelete(t *testing.T) {
 
 	clock = clock.Add(time.Hour)
 	if err := agent.maintain(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := agent.Cycle(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := readSafeToDelete(t, agent); !slices.Equal(got, []string{"A1"}) {

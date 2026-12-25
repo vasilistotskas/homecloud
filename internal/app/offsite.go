@@ -212,7 +212,11 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 	a.log.InfoContext(ctx, "off-site copy checked", "subset", rep.CheckSubset, "check_errors", rep.CheckErrors,
 		"sampled", rep.Sample.Checked, "matched", rep.Sample.Matched, "mismatched", rep.Sample.Mismatched,
 		"errored", rep.Sample.Errored)
-	return rep, !damaged && rep.Sample.Errored == 0
+	if !damaged && rep.Sample.Errored > 0 {
+		// Nothing is known to be wrong, but nothing was proven either.
+		return fail(OffsiteOutcomeError, fmt.Errorf("%d sampled file(s) could not be restored", rep.Sample.Errored))
+	}
+	return rep, !damaged
 }
 
 // offsiteOutcome classifies an error restic returned.
@@ -459,15 +463,16 @@ func (a *Agent) alertOffsiteStale(ctx context.Context) {
 // OffsiteRuns reads the runs that date the off-site copy.
 type OffsiteRuns interface {
 	LastCompletedRun(ctx context.Context, kind string) (ledger.Run, error)
+	LastOKRun(ctx context.Context, kind string) (ledger.Run, error)
 	FirstRun(ctx context.Context, kind string) (ledger.Run, error)
 }
 
 // OffsiteFreshSince is when the off-site copy was last current: the end of
-// the last completed run, else the start of the first run (zero before any).
+// the last run whose check and sample passed, else the start of the first run (zero before any).
 func OffsiteFreshSince(ctx context.Context, db OffsiteRuns) (time.Time, error) {
-	switch last, err := db.LastCompletedRun(ctx, OffsiteRunKind); {
+	switch last, err := db.LastOKRun(ctx, OffsiteRunKind); {
 	case err == nil:
-		return *last.FinishedAt, nil // completed runs are finished
+		return *last.FinishedAt, nil // successful runs are finished
 	case !errors.Is(err, ledger.ErrNotFound):
 		return time.Time{}, err
 	}

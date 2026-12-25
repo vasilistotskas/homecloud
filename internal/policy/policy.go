@@ -25,11 +25,16 @@ const (
 	// TooRecent: added to iCloud Photos less than the minimum age ago, or
 	// iCloud did not say when.
 	TooRecent Verdict = "too_recent"
+	// AwaitingOffsite: a file was verified only after the last good off-site
+	// run began, so that copy may not hold it.
+	AwaitingOffsite Verdict = "awaiting_offsite"
 )
 
 // Judge applies every condition to a. addedBefore is the latest time an
 // asset may have been added to iCloud Photos (now minus the minimum age).
-func Judge(a ledger.ArchivedAsset, addedBefore time.Time) Verdict {
+// copiedAt is when the last good off-site run began, nil without an off-site
+// copy: a file verified before then was in the archive as that run read it.
+func Judge(a ledger.ArchivedAsset, addedBefore time.Time, copiedAt *time.Time) Verdict {
 	if !verified(a) {
 		return NotVerified
 	}
@@ -41,12 +46,19 @@ func Judge(a ledger.ArchivedAsset, addedBefore time.Time) Verdict {
 	if a.AddedAt == nil || a.AddedAt.After(addedBefore) {
 		return TooRecent
 	}
+	if copiedAt != nil {
+		for _, r := range a.Renditions {
+			if !r.Passed[ledger.TierContent].Before(*copiedAt) {
+				return AwaitingOffsite
+			}
+		}
+	}
 	return Eligible
 }
 
 // verified: the asset is verified, its original is archived (both halves of a
-// Live Photo), every file passed each tier it requires and none has a recorded failure or a pending
-// repair.
+// Live Photo), every file passed each tier it requires and none has a recorded
+// failure or a pending repair.
 func verified(a ledger.ArchivedAsset) bool {
 	if a.State != ledger.StateVerified || a.UnderRepair {
 		return false

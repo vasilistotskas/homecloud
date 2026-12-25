@@ -147,7 +147,7 @@ func setupWith(t *testing.T, publicOrigin string, opts ...func(*fakeAgent)) *env
 		ICloud:       config.ICloud{AppleID: "someone@example.com", IncludeHidden: &includeHidden, QuietAfter: config.Duration(14 * 24 * time.Hour)},
 		Web:          config.Web{Listen: listen, PublicOrigin: &publicOrigin},
 		Schedule:     config.Schedule{SyncInterval: config.Duration(time.Hour)},
-		SafeToDelete: config.SafeToDelete{MinAge: config.Duration(365 * 24 * time.Hour)},
+		SafeToDelete: config.SafeToDelete{MinAge: config.Duration(365 * 24 * time.Hour), HealthMaxAge: config.Duration(24 * time.Hour)},
 		Files: config.Files{
 			Locations:      []config.Location{{Name: "Uploads", Path: t.TempDir()}},
 			TrashRetention: config.Duration(30 * 24 * time.Hour),

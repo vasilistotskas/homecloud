@@ -207,6 +207,12 @@ export function SettingsPage() {
           <Text>{formatSpan(s.safeToDeleteMinAgeSeconds)}</Text>
         </Row>
         <Row
+          label="Drive check counts for"
+          detail="The safe-to-delete list is empty once the last check of the archive drives is older than this (safe_to_delete.health_max_age)"
+        >
+          <Text>{formatSpan(s.safeToDeleteHealthMaxAgeSeconds)}</Text>
+        </Row>
+        <Row
           label="Records backup"
           detail={`${s.backupDir} · newest ${s.backupKeep} kept (backup.dir must be on another drive)`}
           mono

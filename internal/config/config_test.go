@@ -92,6 +92,7 @@ stall_timeout = "2m"
 
 [safe_to_delete]
 min_age = "8760h"
+health_max_age = "24h"
 
 [logs]
 max_size_mb = 20
@@ -141,7 +142,7 @@ func TestLoadValid(t *testing.T) {
 		Logs:         Logs{MaxSizeMB: 20, MaxBackups: 10},
 		DriveHealth:  testDriveHealth,
 		Smartctl:     testSmartctl,
-		SafeToDelete: SafeToDelete{MinAge: Duration(8760 * time.Hour)},
+		SafeToDelete: SafeToDelete{MinAge: Duration(8760 * time.Hour), HealthMaxAge: Duration(24 * time.Hour)},
 	}
 	if diff := cmp.Diff(want, cfg); diff != "" {
 		t.Errorf("config mismatch (-want +got):\n%s", diff)
@@ -250,6 +251,8 @@ func TestValidate(t *testing.T) {
 		{"alert on a single kept checkpoint", func(c *Config) { c.Kei.CheckpointAlertCycles = 1 }, "kei.checkpoint_alert_cycles"},
 		{"kept checkpoint alert too late", func(c *Config) { c.Kei.CheckpointAlertCycles = 101 }, "kei.checkpoint_alert_cycles"},
 		{"safe to delete within a day", func(c *Config) { c.SafeToDelete.MinAge = Duration(23 * time.Hour) }, "safe_to_delete.min_age"},
+		{"drive health older than a week", func(c *Config) { c.SafeToDelete.HealthMaxAge = Duration(169 * time.Hour) }, "safe_to_delete.health_max_age"},
+		{"drive health expired before the next cycle", func(c *Config) { c.SafeToDelete.HealthMaxAge = c.Schedule.SyncInterval }, "safe_to_delete.health_max_age"},
 		{"safe to delete after a lifetime", func(c *Config) { c.SafeToDelete.MinAge = Duration(87601 * time.Hour) }, "safe_to_delete.min_age"},
 		{"loose ffmpeg version", func(c *Config) { c.FFmpeg.Version = "latest" }, "ffmpeg.version"},
 		{"ffmpeg major version only", func(c *Config) { c.FFmpeg.Version = "9" }, "ffmpeg.version"},
@@ -319,10 +322,10 @@ func TestValidate(t *testing.T) {
 		{"offsite rclone for a local repository", offsite(func(o *Offsite) { o.Repository = testTools }), "for a repository starting with"},
 		{"offsite interval short", offsite(func(o *Offsite) { o.Interval = Duration(time.Minute) }), "offsite.interval"},
 		{"offsite max duration short", offsite(func(o *Offsite) { o.MaxDuration = Duration(time.Minute) }), "offsite.max_duration"},
+		{"more offsite read parts than restic takes", offsite(func(o *Offsite) { o.ReadParts = 257 }), "offsite.read_parts"},
 		{"offsite read parts zero", offsite(func(o *Offsite) { o.ReadParts = 0 }), "offsite.read_parts"},
 		{"offsite sample files zero", offsite(func(o *Offsite) { o.SampleFiles = 0 }), "offsite.sample_files"},
 		{"offsite stale before two intervals", offsite(func(o *Offsite) { o.StaleAfter = o.Interval }), "offsite.stale_after"},
-		{"more offsite read parts than restic takes", offsite(func(o *Offsite) { o.ReadParts = 257 }), "offsite.read_parts"},
 		{"offsite over an archive whose path is a pattern", func(c *Config) {
 			c.Offsite = testOffsite()
 			c.Storage.Root = filepath.Join(filepath.Dir(testRoot), "Home[Cloud]")

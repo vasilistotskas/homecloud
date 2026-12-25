@@ -120,7 +120,7 @@ flowchart TD
     bad -- no --> ok["Verified"]
     q --> after
     ok --> after["Health of every drive and RAID array under the archive<br/>(SMART, md) · manifest.csv · thumbnails"]
-    after --> std["safe-to-delete.csv: items whose every file was verified,<br/>then re-hashed by a scrub, in iCloud longer than<br/>safe_to_delete.min_age, not quarantined or under repair<br/>(lists nothing unless every drive is OK)"]
+    after --> std["safe-to-delete.csv: items whose every file was verified,<br/>then re-hashed by a scrub, in iCloud longer than<br/>safe_to_delete.min_age, not quarantined or under repair, and in the off-site copy<br/>(lists nothing unless every drive is OK<br/>and the off-site copy is current)"]
     std --> due{"Maintenance due?"}
     due -- "scrub (schedule.scrub_interval)" --> scrub["Re-hash the photo and Drive files confirmed longest ago<br/>(schedule.scrub_fraction of each per run)"]
     due -- "iCloud Drive (drive.sync_interval)" --> dsync["List iCloud Drive; download new/changed files,<br/>check size + Apple's signature (ZIP check for packages),<br/>keep replaced copies in .versions, record deletions"]
@@ -479,7 +479,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `[backup]` | `dir` (must be on another drive than `storage.root`), `interval`, `keep` |
 | `[drive]` | `sync_interval` (≥ 15m), `workers` (parallel downloads, 1–16), `stall_timeout` (a download receiving nothing this long is retried next sync, 30s–10m) |
 | `[iphone_backup]` | `dirs` (absolute paths, written out: Apple Devices uses `C:\Users\<you>\Apple\MobileSync\Backup`, desktop iTunes `C:\Users\<you>\AppData\Roaming\Apple Computer\MobileSync\Backup`; may be empty with `incoming`), `incoming` (a folder another computer pushes finished backups to, apart from `storage.root`, `backup.dir` and every `dirs` entry; `""` for none), `keep` (copies of each device's backups kept under `<storage.root>/iPhone backups`, newest first, 0–100; 0 keeps none; ≥ 1 with `incoming`), `max_age`, `check_interval` (≤ `max_age`), `read_interval` (how often every backup file is read in full, ≥ `check_interval`), `stalled_after` (a backup still running this long counts as unfinished), `max_shrink_percent` |
-| `[safe_to_delete]` | `min_age`: how long an item must have been in iCloud Photos before the safe-to-delete report lists it (24h–87600h, e.g. `"8760h"` for a year) |
+| `[safe_to_delete]` | `min_age`: how long an item must have been in iCloud Photos before the safe-to-delete report lists it (24h–87600h, e.g. `"8760h"` for a year). `health_max_age`: how old the last check of the archive drives may be before the report lists nothing (longer than `schedule.sync_interval` plus `offsite.max_duration`, at most 168h, e.g. `"24h"`) |
 | `[logs]` | `max_size_mb`, `max_backups`: rotation of the agent's log files in `%LOCALAPPDATA%\homecloud\logs` on Windows, and how many crash reports are kept (Linux logs to journald) |
 | `[drive_health]` | Linux only: `source`, where the SMART data of the drives under the archive comes from: `"udisks"` (a desktop's udisks2, no rights needed) or `"smartctl"` (a server or the container). Windows reads NVMe health itself and has no such section |
 | `[viewer]` | Only with the optional viewer (Immich, see "The viewer"): `url` (Immich's origin as the agent reaches it, e.g. `"http://immich-server:2283"`), `photos_path` (where Immich sees `Photos/`, e.g. `"/mnt/archive/Photos"`), `timeout` (one request, 5s–2m). Its API key is not here: `homecloud viewer key --set` saves it |
@@ -531,11 +531,15 @@ is missed. If it does not clear: stop the agent, run `kei reset sync-token --yes
 lists the library once and saves a new place.
 
 **Free up iCloud space** with the app's Safe to delete page (also written to
-`<storage.root>/safe-to-delete.csv` after every sync). It lists, by the month they were taken and
+`<storage.root>/safe-to-delete.csv` after every sync, scrub and off-site run). It lists, by the month they were taken and
 with the space each month frees, the photos and videos whose every archived file was verified and
 then re-hashed by a later scrub, that have been in iCloud Photos longer than
-`safe_to_delete.min_age`, and that are neither quarantined nor being repaired; while any drive
-under the archive is not OK it lists nothing and says why. The scrub re-checks
+`safe_to_delete.min_age`, and that are neither quarantined nor being repaired. With `[offsite]`
+set, it lists only items that the last good off-site run holds. It lists nothing, and says why,
+while a drive under the archive is not OK or was not checked for `safe_to_delete.health_max_age`,
+and while the off-site copy is incomplete, damaged or older than `offsite.stale_after`. Without
+`[offsite]` it warns that the archive becomes the only copy (`offsite_copy` is `no` in the CSV).
+The scrub re-checks
 `schedule.scrub_fraction` of the archive per run, so items join the list gradually after they are
 archived. homecloud deletes nothing: delete them in Apple's Photos app, which keeps them in
 Recently Deleted for 30 days. An item you already deleted in iCloud stays listed: kei records

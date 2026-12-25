@@ -116,8 +116,8 @@ export function SafeToDeletePage() {
         These photos and videos are safe in your archive, so you can delete them from iCloud Photos to free space: every
         file was verified and later checked again on disk, they were added to iCloud
         {r === undefined ? " long enough ago" : ` more than ${formatSpan(r.minAgeSeconds)} ago`}, none is in quarantine,
-        and the archive drive is healthy. homecloud deletes nothing; delete them in Apple&apos;s Photos app, which keeps
-        them in Recently Deleted for 30 days.
+        {r?.offsite === true ? " the off-site copy holds them too," : ""} and the archive drive is healthy. homecloud
+        deletes nothing; delete them in Apple&apos;s Photos app, which keeps them in Recently Deleted for 30 days.
       </Text>
       {report.isPending && <Spinner label="Checking the archive…" />}
       {report.isError && (
@@ -136,6 +136,7 @@ function Report({ report: r }: { report: SafeToDelete }) {
       text: "not checked again on disk yet (the scrub re-checks a share of the archive on its schedule)",
     },
     { n: r.tooRecent, text: `added to iCloud less than ${formatSpan(r.minAgeSeconds)} ago` },
+    { n: r.awaitingOffsite, text: "not in the off-site copy yet (its next run takes them)" },
     { n: r.notVerified, text: "not verified yet, in quarantine or being repaired" },
   ].filter((w) => w.n > 0n);
   return (
@@ -143,7 +144,15 @@ function Report({ report: r }: { report: SafeToDelete }) {
       {r.withheld !== "" && (
         <MessageBar intent="warning">
           <MessageBarBody>
-            Nothing is listed: {r.withheld}. The list comes back once the drive is healthy again.
+            Nothing is listed: {r.withheld}. Keep everything in iCloud until the list is back.
+          </MessageBarBody>
+        </MessageBar>
+      )}
+      {r.withheld === "" && r.assets > 0n && !r.offsite && (
+        <MessageBar intent="warning">
+          <MessageBarBody>
+            There is no off-site copy. Once you delete these from iCloud, the archive drive holds the only copy: a
+            failed drive, a fire or a theft would lose them.
           </MessageBarBody>
         </MessageBar>
       )}

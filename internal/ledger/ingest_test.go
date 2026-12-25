@@ -171,6 +171,48 @@ func TestChangedRenditionLosesEvidence(t *testing.T) {
 	}
 }
 
+// A file the downloader wrote again is a new file, even with the same size,
+// hash and path: whether the manifest said in between that it was missing, or
+// only shows a later download time.
+func TestDownloadedAgainLosesEvidence(t *testing.T) {
+	at := func(d time.Duration) *time.Time { v := t0.Add(d); return &v }
+	for _, tc := range []struct {
+		name   string
+		first  *time.Time
+		then   []Rendition
+		redone bool
+	}{
+		{"missing in between", nil, []Rendition{rendition("D", "original", "photo", false), rendition("D", "original", "photo", true)}, true},
+		{"later download time", at(0), []Rendition{{DownloadedAt: at(time.Hour)}}, true},
+		{"same download time", at(0), []Rendition{{DownloadedAt: at(0)}}, false},
+		{"time not known before", nil, []Rendition{{DownloadedAt: at(time.Hour)}}, false},
+		{"time not reported any more", at(0), []Rendition{{}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, _ := openTemp(t)
+			first := rendition("D", "original", "photo", true)
+			first.DownloadedAt = tc.first
+			ingest(t, db, first)
+			pass(t, db, "D", "original", TierContent)
+			for _, r := range tc.then {
+				if r.AssetID == "" {
+					downloaded := r.DownloadedAt
+					r = first
+					r.DownloadedAt = downloaded
+				}
+				ingest(t, db, r)
+			}
+			want, pending := StateVerified, 0
+			if tc.redone {
+				want, pending = StateDownloaded, 1
+			}
+			if got, p := state(t, db, "D"), pendingFor(t, db, "D"); got != want || len(p) != pending {
+				t.Fatalf("state %s, pending %+v; want %s, %d pending", got, p, want, pending)
+			}
+		})
+	}
+}
+
 func TestMovedRenditionIsVerifiedAgain(t *testing.T) {
 	db, _ := openTemp(t)
 	ingest(t, db, rendition("V", "original", "photo", true))

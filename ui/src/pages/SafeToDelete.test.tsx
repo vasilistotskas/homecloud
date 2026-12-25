@@ -72,6 +72,8 @@ describe("Safe to delete", () => {
       ],
       awaitingScrub: 1204n,
       tooRecent: 12n,
+      awaitingOffsite: 7n,
+      offsite: true,
       notVerified: 0n,
       minAgeSeconds: year,
       exportPath: "E:\\HomeCloud\\safe-to-delete.csv",
@@ -89,11 +91,29 @@ describe("Safe to delete", () => {
     expect(screen.getByText(/more than 365 days ago/)).toBeInTheDocument();
     expect(screen.getByText(/^1,204 not checked again on disk yet/)).toBeInTheDocument();
     expect(screen.getByText(/^12 added to iCloud less than 365 days ago/)).toBeInTheDocument();
+    expect(screen.getByText(/^7 not in the off-site copy yet/)).toBeInTheDocument();
+    expect(screen.getByText(/the off-site copy holds them too/)).toBeInTheDocument();
+    expect(screen.queryByText(/There is no off-site copy/)).not.toBeInTheDocument();
     expect(screen.queryByText(/not verified yet/)).not.toBeInTheDocument();
     expect(screen.getByText("E:\\HomeCloud\\safe-to-delete.csv")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy path" })).toBeInTheDocument();
     // The months are counted in the viewer's own time zone.
     expect(zones[0]).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  });
+
+  it("warns that the archive becomes the only copy when there is no off-site copy", async () => {
+    const report = create(SafeToDeleteSchema, {
+      assets: 1n,
+      bytes: 1_000_000n,
+      months: [{ year: 2024, month: 3, assets: 1n, bytes: 1_000_000n }],
+      minAgeSeconds: year,
+      exportPath: "E:\\HomeCloud\\safe-to-delete.csv",
+    });
+    navigate("/safe-to-delete");
+    render(<App transport={transportWith(report, [])} platform={browser} />);
+
+    expect(await screen.findByText(/There is no off-site copy/)).toBeInTheDocument();
+    expect(screen.queryByText(/the off-site copy holds them too/)).not.toBeInTheDocument();
   });
 
   it("lists nothing and says why while the archive drive is not healthy", async () => {

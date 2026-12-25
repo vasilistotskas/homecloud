@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/drive"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
 	"github.com/vasilistotskas/homecloud/internal/notify"
+	"github.com/vasilistotskas/homecloud/internal/platform"
 	"github.com/vasilistotskas/homecloud/internal/restic"
 )
 
@@ -266,6 +268,99 @@ func TestOffsiteReportsRepositoryDamage(t *testing.T) {
 	if rep.Outcome != OffsiteOutcomeDamaged || rep.CheckErrors == 0 || len(rep.BrokenPacks) == 0 ||
 		!slices.Contains(n.titles(), "homecloud: off-site copy damaged") {
 		t.Fatalf("damaged repository: %+v, alerts %q", rep, n.titles())
+	}
+	// A run that found damage does not make the copy current.
+	if since, err := OffsiteFreshSince(ctx, agent.db); err != nil || !since.Equal(clock.Add(-25*time.Hour)) {
+		t.Fatalf("fresh since %v, %v; want the run before the damage", since, err)
+	}
+}
+
+// damageFileContents ruins every pack that holds file contents, and reports
+// whether the second part of 256 would read one of them. Packs with folders
+// stay whole, since every check reads those.
+func damageFileContents(t *testing.T, repo restic.Repo) (inSecondPart bool) {
+	t.Helper()
+	dir := filepath.FromSlash(strings.TrimPrefix(repo.Repository, "rclone:local:"))
+	run := func(args ...string) []byte {
+		cmd := platform.Command(context.Background(), repo.Binary,
+			append([]string{"--repo", dir, "--password-file", repo.PasswordFile, "--cache-dir", repo.CacheDir}, args...)...)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("restic %q: %v", args, err)
+		}
+		return out
+	}
+	damaged := 0
+	for _, id := range strings.Fields(string(run("list", "index"))) {
+		var index struct {
+			Packs []struct {
+				ID    string `json:"id"`
+				Blobs []struct {
+					Type string `json:"type"`
+				} `json:"blobs"`
+			} `json:"packs"`
+		}
+		if err := json.Unmarshal(run("cat", "index", id), &index); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range index.Packs {
+			if p.Blobs[0].Type != "data" { // restic never mixes the two
+				continue
+			}
+			file := filepath.Join(dir, "data", p.ID[:2], p.ID)
+			info, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The same size, so only reading it shows the damage.
+			if err := os.WriteFile(file, make([]byte, info.Size()), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			damaged++
+			inSecondPart = inSecondPart || p.ID[:2] == "01"
+		}
+	}
+	if damaged == 0 {
+		t.Fatal("the repository has no pack with file contents")
+	}
+	return inSecondPart
+}
+
+// A sample that cannot be restored proves nothing: the run failed, alerts and
+// is tried again at the next cycle, and the copy keeps the date it had.
+func TestOffsiteSampleNotRestoredFailsTheRun(t *testing.T) {
+	clock := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	agent, n, repo := offsiteAgent(t, &clock)
+	// The check then reads only packs whose id starts with byte n-1.
+	agent.cfg.Offsite.ReadParts = 256
+	ctx := context.Background()
+	if err := repo.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	good := clock
+	if rep := offsiteReport(t, agent); rep.Outcome != OffsiteOutcomeOK {
+		t.Fatalf("first copy: %+v", rep)
+	}
+	if damageFileContents(t, repo) {
+		t.Skip("the next check would read a damaged pack")
+	}
+	clock = clock.Add(25 * time.Hour)
+	if err := agent.maintain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	run, rep := lastRun(t, agent, OffsiteRunKind), offsiteReport(t, agent)
+	if *run.OK || rep.Outcome != OffsiteOutcomeError || rep.Sample.Errored == 0 || rep.Sample.Mismatched != 0 || rep.Error == "" ||
+		!slices.Contains(n.titles(), "homecloud: off-site copy failed") {
+		t.Fatalf("ok=%v %+v, alerts %q", *run.OK, rep, n.titles())
+	}
+	if last, err := agent.db.LastCompletedRun(ctx, OffsiteRunKind); err != nil || last.ID == run.ID {
+		t.Fatalf("the failed run counts as completed: %+v, %v", last, err)
+	}
+	if since, err := OffsiteFreshSince(ctx, agent.db); err != nil || !since.Equal(good) {
+		t.Fatalf("fresh since %v, %v; want %v", since, err, good)
 	}
 }
 

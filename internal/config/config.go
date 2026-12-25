@@ -252,6 +252,10 @@ type SafeToDelete struct {
 	// MinAge is how long an item must have been in iCloud Photos before the
 	// report lists it, so recent photos stay on the owner's devices.
 	MinAge Duration `toml:"min_age"`
+	// HealthMaxAge is how old the last check of the archive drives' health
+	// may be; past it nothing is listed. Every cycle makes a check, but one
+	// run of the off-site upload can hold the next cycle up.
+	HealthMaxAge Duration `toml:"health_max_age"`
 }
 
 // Viewer connects the agent to the optional viewer: Immich, reading the
@@ -553,6 +557,7 @@ func (c *Config) Validate() error {
 	if a := c.SafeToDelete.MinAge.Std(); a < 24*time.Hour || a > 10*365*24*time.Hour {
 		add("safe_to_delete.min_age must be between 24h and 87600h (10 years), got %s", a)
 	}
+	c.validateHealthMaxAge(add)
 
 	if v := c.Viewer; v != (Viewer{}) {
 		if u, err := url.Parse(v.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
@@ -647,11 +652,6 @@ func nested(a, b string) bool {
 }
 
 // validateOffsite checks [offsite], when it is set.
-func (c *Config) validateOffsite(add func(format string, args ...any)) {
-	o := c.Offsite
-	if !o.Enabled() {
-		return
-	}
 // validateHealthMaxAge: a check must outlive the longest regular gap to the
 // next one, or the safe-to-delete list would come and go.
 func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
@@ -670,6 +670,11 @@ func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
 // pack's part by the first byte of its id (restic check --read-data-subset).
 const maxReadParts = 256
 
+func (c *Config) validateOffsite(add func(format string, args ...any)) {
+	o := c.Offsite
+	if !o.Enabled() {
+		return
+	}
 	if strings.TrimSpace(o.Repository) != o.Repository || o.Repository == "" ||
 		strings.ContainsFunc(o.Repository, unicode.IsControl) {
 		add("offsite.repository must be a restic repository such as \"rclone:homecloud-offsite:homecloud-offsite\", got %q", o.Repository)

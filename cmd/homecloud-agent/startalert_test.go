@@ -232,6 +232,7 @@ workers = 4
 stall_timeout = "2m"
 [safe_to_delete]
 min_age = "8760h"
+health_max_age = "24h"
 [logs]
 max_size_mb = 20
 max_backups = 10

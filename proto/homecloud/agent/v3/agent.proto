@@ -1127,13 +1127,18 @@ message SafeToDelete {
   repeated SafeToDeleteMonth months = 4;
   // Archived items not listed, by the first condition they miss: not
   // verified (also quarantined or under repair), not confirmed again by a
-  // scrub yet, added to iCloud less than min_age ago.
+  // scrub yet, added to iCloud less than min_age ago, or (awaiting_offsite)
+  // not in the last good off-site copy.
   int64 not_verified = 5;
   int64 awaiting_scrub = 6;
   int64 too_recent = 7;
   int64 min_age_seconds = 8;
-  // The same list as CSV on the agent's computer, rewritten after every cycle.
+  // The same list as CSV on the agent's computer, rewritten after every cycle,
+  // scrub and off-site run.
   string export_path = 9;
+  int64 awaiting_offsite = 10;
+  // An off-site copy is configured, so every listed item is in it too.
+  bool offsite = 11;
 }
 
 message SafeToDeleteMonth {
@@ -1326,6 +1331,7 @@ message Settings {
   int64 icloud_quiet_after_seconds = 32;
   // The off-site copy; absent when none is configured.
   OffsiteSettings offsite = 33;
+  int64 safe_to_delete_health_max_age_seconds = 34;
 }
 
 // OffsiteSettings mirrors [offsite].

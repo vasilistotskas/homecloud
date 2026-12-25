@@ -94,6 +94,9 @@ func (db *DB) Ingest(ctx context.Context, rs []Rendition, now time.Time) (stats 
 		for _, r := range group {
 			stats.Renditions++
 			if !r.Downloaded {
+				if err = clearEvidence(ctx, tx, r); err != nil {
+					return stats, err
+				}
 				continue
 			}
 			var res upsertResult
@@ -177,9 +180,22 @@ type upsertResult struct {
 	movedFrom string
 }
 
-// upsertResource records r. Any change of bytes or location clears the
-// rendition's verification evidence, so every tier runs again on the file
-// that is actually at local_path now. A recorded failure is kept: quarantine
+// clearEvidence forgets what was proven of r's file, if it was ever archived:
+// the downloader says it does not have it, so what it brings next is a file
+// nobody has read yet, even with the same size, hash and path.
+func clearEvidence(ctx context.Context, tx *sql.Tx, r Rendition) error {
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE resources SET verified_content_at = NULL, verified_structure_at = NULL, verified_probe_at = NULL,
+			last_scrub_at = NULL, offsite_checked_at = NULL
+		WHERE library = ? AND asset_id = ? AND version = ?`, r.Library, r.AssetID, r.Version); err != nil {
+		return fmt.Errorf("clear evidence of %s/%s/%s: %w", r.Library, r.AssetID, r.Version, err)
+	}
+	return nil
+}
+
+// upsertResource records r. Any change of bytes or location, and a new
+// download of the same bytes, clears the rendition's verification evidence, so
+// every tier runs again on the file that is actually at local_path now. A recorded failure is kept: quarantine
 // lasts until an operator releases it, and the failure is what they review.
 func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertResult, err error) {
 	if r.SizeBytes > 1<<62 {
@@ -189,17 +205,19 @@ func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertRes
 
 	var oldSize int64
 	var oldSHA, oldPath string
+	var oldDownloaded sql.NullString
+	downloaded := nullTime(r.DownloadedAt)
 	err = tx.QueryRowContext(ctx,
-		`SELECT size_bytes, kei_sha256, local_path FROM resources WHERE library = ? AND asset_id = ? AND version = ?`,
-		r.Library, r.AssetID, r.Version).Scan(&oldSize, &oldSHA, &oldPath)
+		`SELECT size_bytes, kei_sha256, local_path, downloaded_at FROM resources WHERE library = ? AND asset_id = ? AND version = ?`,
+		r.Library, r.AssetID, r.Version).Scan(&oldSize, &oldSHA, &oldPath, &oldDownloaded)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		_, err = tx.ExecContext(ctx, `
 			INSERT INTO resources (library, asset_id, version, filename, local_path, media_type, size_bytes, kei_sha256,
-				requires_structure, requires_probe)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				requires_structure, requires_probe, downloaded_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.Library, r.AssetID, r.Version, r.Filename, r.LocalPath, r.MediaType, size, r.SHA256,
-			r.RequiresStructure, r.RequiresProbe)
+			r.RequiresStructure, r.RequiresProbe, downloaded)
 		if err != nil {
 			return res, fmt.Errorf("insert rendition %s/%s/%s: %w", r.Library, r.AssetID, r.Version, err)
 		}
@@ -213,11 +231,13 @@ func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertRes
 	if oldPath != r.LocalPath {
 		res.movedFrom = oldPath
 	}
-	reset := res.changed || res.movedFrom != ""
+	// Not when either time is unknown: rows from before the column have none.
+	again := oldDownloaded.Valid && r.DownloadedAt != nil && formatTime(*r.DownloadedAt) != oldDownloaded.String
+	reset := res.changed || res.movedFrom != "" || again
 	_, err = tx.ExecContext(ctx, `
 		UPDATE resources SET
 			filename = ?, local_path = ?, media_type = ?, size_bytes = ?, kei_sha256 = ?,
-			requires_structure = ?, requires_probe = ?,
+			requires_structure = ?, requires_probe = ?, downloaded_at = COALESCE(?, downloaded_at),
 			verified_content_at   = CASE WHEN ? THEN NULL ELSE verified_content_at END,
 			verified_structure_at = CASE WHEN ? THEN NULL ELSE verified_structure_at END,
 			verified_probe_at     = CASE WHEN ? THEN NULL ELSE verified_probe_at END,
@@ -225,7 +245,7 @@ func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertRes
 			offsite_checked_at    = CASE WHEN ? THEN NULL ELSE offsite_checked_at END
 		WHERE library = ? AND asset_id = ? AND version = ?`,
 		r.Filename, r.LocalPath, r.MediaType, size, r.SHA256,
-		r.RequiresStructure, r.RequiresProbe,
+		r.RequiresStructure, r.RequiresProbe, downloaded,
 		reset, reset, reset, reset, reset,
 		r.Library, r.AssetID, r.Version)
 	if err != nil {

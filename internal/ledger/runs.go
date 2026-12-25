@@ -106,6 +106,21 @@ func (db *DB) LastCompletedRun(ctx context.Context, kind string) (Run, error) {
 	return runs[0], nil
 }
 
+// LastOKRun returns the most recent run of kind that succeeded without a
+// finding, or ErrNotFound.
+func (db *DB) LastOKRun(ctx context.Context, kind string) (Run, error) {
+	runs, err := db.queryRuns(ctx, `SELECT id, kind, started_at, finished_at, ok, detail FROM runs
+		WHERE kind = ? AND finished_at IS NOT NULL AND ok = 1
+		ORDER BY id DESC LIMIT 1`, kind)
+	if err != nil {
+		return Run{}, err
+	}
+	if len(runs) == 0 {
+		return Run{}, fmt.Errorf("last successful %s run: %w", kind, ErrNotFound)
+	}
+	return runs[0], nil
+}
+
 // LastFinishedRunWith returns the most recent finished run of kind whose
 // detail has the top-level field, or ErrNotFound: the last run that recorded
 // something only some runs can.

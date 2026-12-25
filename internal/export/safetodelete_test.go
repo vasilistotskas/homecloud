@@ -27,7 +27,7 @@ func TestWriteSafeToDelete(t *testing.T) {
 			{Version: "original", MediaType: "live_photo_image", SizeBytes: 100, LocalPath: filepath.Join(root, "Photos", "2024", "03", "IMG_1.HEIC")},
 		},
 	}
-	if err := WriteSafeToDelete(root, []ledger.ArchivedAsset{live}); err != nil {
+	if err := WriteSafeToDelete(root, []ledger.ArchivedAsset{live}, true); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(filepath.Join(root, SafeToDeleteFile)) //nolint:gosec // test temp path
@@ -45,13 +45,13 @@ func TestWriteSafeToDelete(t *testing.T) {
 	}
 	want := [][]string{
 		safeToDeleteHeader,
-		{"2024-03-14T07:30:00Z", "2024-03-14T07:31:00Z", "IMG_1.HEIC", "live", "600", "Photos/2024/03/IMG_1.HEIC", "PrimarySync", "A1"},
+		{"2024-03-14T07:30:00Z", "2024-03-14T07:31:00Z", "IMG_1.HEIC", "live", "600", "Photos/2024/03/IMG_1.HEIC", "PrimarySync", "A1", "yes"},
 	}
 	if diff := cmp.Diff(want, rows); diff != "" {
 		t.Errorf("safe-to-delete.csv (-want +got):\n%s", diff)
 	}
 
-	if err := WriteSafeToDelete(root, []ledger.ArchivedAsset{{LibraryAsset: ledger.LibraryAsset{AssetID: "X", Kind: ledger.KindPhoto}}}); err == nil {
+	if err := WriteSafeToDelete(root, []ledger.ArchivedAsset{{LibraryAsset: ledger.LibraryAsset{AssetID: "X", Kind: ledger.KindPhoto}}}, false); err == nil {
 		t.Fatal("an item without its original was written")
 	}
 }

@@ -3,11 +3,13 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/health"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
 	"github.com/vasilistotskas/homecloud/internal/policy"
@@ -20,6 +22,8 @@ type SafeToDelete struct {
 	// Withheld says why no item is listed even if some qualify; empty when
 	// the report stands.
 	Withheld string
+	// Offsite: an off-site copy is configured, so it is part of the rule.
+	Offsite bool
 	// Counts is the number of archived assets per verdict.
 	Counts map[policy.Verdict]int
 	// Items are the eligible assets, newest first; none when Withheld.
@@ -31,21 +35,40 @@ type ArchivedAssets interface {
 	EachArchivedAsset(ctx context.Context, fn func(ledger.ArchivedAsset) error) error
 }
 
+// SafeToDeleteLedger is what the report is judged from.
+type SafeToDeleteLedger interface {
+	ArchivedAssets
+	OffsiteRuns
+}
+
 // BuildSafeToDelete judges every archived asset at now. Nothing is listed
-// unless the drives holding the archive were last found healthy: the archive
-// would be the only copy left.
-func BuildSafeToDelete(ctx context.Context, db ArchivedAssets, minAge time.Duration, storage health.Report, now time.Time) (SafeToDelete, error) {
-	r := SafeToDelete{Counts: map[policy.Verdict]int{}}
-	switch storage.State {
-	case health.StateOK:
-	case "":
+// while the archive drive's health, as last checked in storage, is not OK or
+// was checked too long ago, or while a configured off-site copy is missing,
+// out of date or damaged; Withheld then says why.
+func BuildSafeToDelete(ctx context.Context, db SafeToDeleteLedger, cfg *config.Config, storage health.Report, now time.Time) (SafeToDelete, error) {
+	r := SafeToDelete{Counts: map[policy.Verdict]int{}, Offsite: cfg.Offsite.Enabled()}
+	switch age := now.Sub(storage.CheckedAt); {
+	case storage.State == "":
 		r.Withheld = "the archive drive's health has not been checked since the agent started"
-	default:
+	case storage.State != health.StateOK:
 		r.Withheld = fmt.Sprintf("the archive drive's health is %s: %s", storage.State, strings.Join(storage.Reasons, "; "))
+	case age > cfg.SafeToDelete.HealthMaxAge.Std():
+		r.Withheld = fmt.Sprintf("the archive drive's health was last checked at %s", storage.CheckedAt.UTC().Format(time.RFC3339))
 	}
-	addedBefore := now.Add(-minAge)
+	var copiedAt *time.Time
+	if r.Offsite {
+		at, problem, err := offsiteCopied(ctx, db, cfg.Offsite, now)
+		if err != nil {
+			return SafeToDelete{}, fmt.Errorf("safe-to-delete report: %w", err)
+		}
+		copiedAt = &at
+		if r.Withheld == "" {
+			r.Withheld = problem
+		}
+	}
+	addedBefore := now.Add(-cfg.SafeToDelete.MinAge.Std())
 	err := db.EachArchivedAsset(ctx, func(a ledger.ArchivedAsset) error {
-		v := policy.Judge(a, addedBefore)
+		v := policy.Judge(a, addedBefore, copiedAt)
 		r.Counts[v]++
 		if v == policy.Eligible && r.Withheld == "" {
 			r.Items = append(r.Items, a)
@@ -56,6 +79,30 @@ func BuildSafeToDelete(ctx context.Context, db ArchivedAssets, minAge time.Durat
 		return SafeToDelete{}, fmt.Errorf("safe-to-delete report: %w", err)
 	}
 	return r, nil
+}
+
+// offsiteCopied is when the last good off-site run began (zero before the
+// first) and why that copy cannot be relied on now, empty when it can.
+func offsiteCopied(ctx context.Context, db OffsiteRuns, cfg config.Offsite, now time.Time) (at time.Time, problem string, err error) {
+	good, err := db.LastOKRun(ctx, OffsiteRunKind)
+	if errors.Is(err, ledger.ErrNotFound) {
+		return time.Time{}, "the off-site copy has not been completed and checked yet", nil
+	}
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	// The last run that got to the end, which found damage unless it is the good one.
+	last, err := db.LastCompletedRun(ctx, OffsiteRunKind)
+	if err != nil {
+		return time.Time{}, "", err
+	}
+	switch {
+	case last.ID > good.ID:
+		problem = "the last check of the off-site copy found a problem"
+	case now.Sub(*good.FinishedAt) >= cfg.StaleAfter.Std(): // successful runs are finished
+		problem = "the off-site copy is out of date"
+	}
+	return good.StartedAt, problem, nil
 }
 
 // Bytes is the size of the listed items' archived files: about the iCloud

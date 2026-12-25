@@ -326,6 +326,10 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 			Tags:     []string{"rotating_light"},
 		})
 		rep.KeiOutcome = KeiOutcomeArchiveUnavailable
+		// Nothing may be called safe on the last reading of a drive that is gone.
+		a.hub.SetStorage(health.Report{
+			State: health.StateUnavailable, Reasons: []string{"the archive drive is not available"}, CheckedAt: a.now(),
+		})
 		return rep, fmt.Errorf("archive volume: %w", err)
 	}
 
@@ -379,7 +383,8 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 	ingested, err := Ingest(ctx, a.cfg, a.db, a.now())
 	rep.Ingested = ingested
 	if err != nil {
-		return rep, errors.Join(append(errs, err)...)
+		// What the report says of the drive and the ledger must stay current.
+		return rep, errors.Join(append(errs, err, a.checkStorage(ctx), a.exportSafeToDelete(ctx))...)
 	}
 	a.log.InfoContext(ctx, "ingested", "assets", ingested.Assets, "new", ingested.NewRenditions, "changed", ingested.ChangedRenditions,
 		"repaired", ingested.Repaired)
@@ -516,16 +521,17 @@ func (a *Agent) checkPhotosActivity(ctx context.Context) error {
 // judged against the storage check this cycle made.
 func (a *Agent) exportSafeToDelete(ctx context.Context) error {
 	st, _ := a.hub.Snapshot()
-	r, err := BuildSafeToDelete(ctx, a.db, a.cfg.SafeToDelete.MinAge.Std(), st.Storage, a.now())
+	r, err := BuildSafeToDelete(ctx, a.db, a.cfg, st.Storage, a.now())
 	if err != nil {
 		return err
 	}
-	if err := export.WriteSafeToDelete(a.cfg.Storage.Root, r.Items); err != nil {
+	if err := export.WriteSafeToDelete(a.cfg.Storage.Root, r.Items, r.Offsite); err != nil {
 		return err
 	}
 	a.log.InfoContext(ctx, "safe-to-delete report exported", "assets", len(r.Items), "bytes", r.Bytes(),
 		"withheld", r.Withheld, "not_verified", r.Counts[policy.NotVerified],
-		"awaiting_scrub", r.Counts[policy.AwaitingScrub], "too_recent", r.Counts[policy.TooRecent])
+		"awaiting_scrub", r.Counts[policy.AwaitingScrub], "too_recent", r.Counts[policy.TooRecent],
+		"awaiting_offsite", r.Counts[policy.AwaitingOffsite])
 	return nil
 }
 

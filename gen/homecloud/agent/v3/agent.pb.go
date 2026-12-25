@@ -6147,13 +6147,18 @@ type SafeToDelete struct {
 	Months []*SafeToDeleteMonth `protobuf:"bytes,4,rep,name=months,proto3" json:"months,omitempty"`
 	// Archived items not listed, by the first condition they miss: not
 	// verified (also quarantined or under repair), not confirmed again by a
-	// scrub yet, added to iCloud less than min_age ago.
+	// scrub yet, added to iCloud less than min_age ago, or (awaiting_offsite)
+	// not in the last good off-site copy.
 	NotVerified   int64 `protobuf:"varint,5,opt,name=not_verified,json=notVerified,proto3" json:"not_verified,omitempty"`
 	AwaitingScrub int64 `protobuf:"varint,6,opt,name=awaiting_scrub,json=awaitingScrub,proto3" json:"awaiting_scrub,omitempty"`
 	TooRecent     int64 `protobuf:"varint,7,opt,name=too_recent,json=tooRecent,proto3" json:"too_recent,omitempty"`
 	MinAgeSeconds int64 `protobuf:"varint,8,opt,name=min_age_seconds,json=minAgeSeconds,proto3" json:"min_age_seconds,omitempty"`
-	// The same list as CSV on the agent's computer, rewritten after every cycle.
-	ExportPath    string `protobuf:"bytes,9,opt,name=export_path,json=exportPath,proto3" json:"export_path,omitempty"`
+	// The same list as CSV on the agent's computer, rewritten after every cycle,
+	// scrub and off-site run.
+	ExportPath      string `protobuf:"bytes,9,opt,name=export_path,json=exportPath,proto3" json:"export_path,omitempty"`
+	AwaitingOffsite int64  `protobuf:"varint,10,opt,name=awaiting_offsite,json=awaitingOffsite,proto3" json:"awaiting_offsite,omitempty"`
+	// An off-site copy is configured, so every listed item is in it too.
+	Offsite       bool `protobuf:"varint,11,opt,name=offsite,proto3" json:"offsite,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6249,6 +6254,20 @@ func (x *SafeToDelete) GetExportPath() string {
 		return x.ExportPath
 	}
 	return ""
+}
+
+func (x *SafeToDelete) GetAwaitingOffsite() int64 {
+	if x != nil {
+		return x.AwaitingOffsite
+	}
+	return 0
+}
+
+func (x *SafeToDelete) GetOffsite() bool {
+	if x != nil {
+		return x.Offsite
+	}
+	return false
 }
 
 type SafeToDeleteMonth struct {
@@ -7549,9 +7568,10 @@ type Settings struct {
 	// How long iCloud Photos may receive nothing new before the agent alerts.
 	IcloudQuietAfterSeconds int64 `protobuf:"varint,32,opt,name=icloud_quiet_after_seconds,json=icloudQuietAfterSeconds,proto3" json:"icloud_quiet_after_seconds,omitempty"`
 	// The off-site copy; absent when none is configured.
-	Offsite       *OffsiteSettings `protobuf:"bytes,33,opt,name=offsite,proto3" json:"offsite,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Offsite                         *OffsiteSettings `protobuf:"bytes,33,opt,name=offsite,proto3" json:"offsite,omitempty"`
+	SafeToDeleteHealthMaxAgeSeconds int64            `protobuf:"varint,34,opt,name=safe_to_delete_health_max_age_seconds,json=safeToDeleteHealthMaxAgeSeconds,proto3" json:"safe_to_delete_health_max_age_seconds,omitempty"`
+	unknownFields                   protoimpl.UnknownFields
+	sizeCache                       protoimpl.SizeCache
 }
 
 func (x *Settings) Reset() {
@@ -7813,6 +7833,13 @@ func (x *Settings) GetOffsite() *OffsiteSettings {
 		return x.Offsite
 	}
 	return nil
+}
+
+func (x *Settings) GetSafeToDeleteHealthMaxAgeSeconds() int64 {
+	if x != nil {
+		return x.SafeToDeleteHealthMaxAgeSeconds
+	}
+	return 0
 }
 
 // OffsiteSettings mirrors [offsite].
@@ -10174,7 +10201,7 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x16GetSafeToDeleteRequest\x12\x1b\n" +
 	"\ttime_zone\x18\x01 \x01(\tR\btimeZone\"S\n" +
 	"\x17GetSafeToDeleteResponse\x128\n" +
-	"\x06report\x18\x01 \x01(\v2 .homecloud.agent.v3.SafeToDeleteR\x06report\"\xc9\x02\n" +
+	"\x06report\x18\x01 \x01(\v2 .homecloud.agent.v3.SafeToDeleteR\x06report\"\x8e\x03\n" +
 	"\fSafeToDelete\x12\x1a\n" +
 	"\bwithheld\x18\x01 \x01(\tR\bwithheld\x12\x16\n" +
 	"\x06assets\x18\x02 \x01(\x03R\x06assets\x12\x14\n" +
@@ -10186,7 +10213,10 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"too_recent\x18\a \x01(\x03R\ttooRecent\x12&\n" +
 	"\x0fmin_age_seconds\x18\b \x01(\x03R\rminAgeSeconds\x12\x1f\n" +
 	"\vexport_path\x18\t \x01(\tR\n" +
-	"exportPath\"k\n" +
+	"exportPath\x12)\n" +
+	"\x10awaiting_offsite\x18\n" +
+	" \x01(\x03R\x0fawaitingOffsite\x12\x18\n" +
+	"\aoffsite\x18\v \x01(\bR\aoffsite\"k\n" +
 	"\x11SafeToDeleteMonth\x12\x12\n" +
 	"\x04year\x18\x01 \x01(\x05R\x04year\x12\x14\n" +
 	"\x05month\x18\x02 \x01(\x05R\x05month\x12\x16\n" +
@@ -10269,7 +10299,7 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x1cSendTestNotificationResponse\"\x14\n" +
 	"\x12GetSettingsRequest\"O\n" +
 	"\x13GetSettingsResponse\x128\n" +
-	"\bsettings\x18\x01 \x01(\v2\x1c.homecloud.agent.v3.SettingsR\bsettings\"\xc3\f\n" +
+	"\bsettings\x18\x01 \x01(\v2\x1c.homecloud.agent.v3.SettingsR\bsettings\"\x93\r\n" +
 	"\bSettings\x12\x1f\n" +
 	"\vconfig_path\x18\x01 \x01(\tR\n" +
 	"configPath\x12!\n" +
@@ -10310,7 +10340,8 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\"downloader_checkpoint_alert_cycles\x18\x1e \x01(\x05R\x1fdownloaderCheckpointAlertCycles\x12A\n" +
 	"\x1esafe_to_delete_min_age_seconds\x18\x1f \x01(\x03R\x19safeToDeleteMinAgeSeconds\x12;\n" +
 	"\x1aicloud_quiet_after_seconds\x18  \x01(\x03R\x17icloudQuietAfterSeconds\x12=\n" +
-	"\aoffsite\x18! \x01(\v2#.homecloud.agent.v3.OffsiteSettingsR\aoffsite\"\xea\x02\n" +
+	"\aoffsite\x18! \x01(\v2#.homecloud.agent.v3.OffsiteSettingsR\aoffsite\x12N\n" +
+	"%safe_to_delete_health_max_age_seconds\x18\" \x01(\x03R\x1fsafeToDeleteHealthMaxAgeSeconds\"\xea\x02\n" +
 	"\x0fOffsiteSettings\x12\x1e\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\tR\n" +

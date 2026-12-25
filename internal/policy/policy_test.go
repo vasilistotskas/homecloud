@@ -70,7 +70,35 @@ func TestJudge(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := eligible()
 			tc.change(&a)
-			if got := Judge(a, addedBefore); got != tc.want {
+			if got := Judge(a, addedBefore, nil); got != tc.want {
+				t.Fatalf("Judge = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// With an off-site copy, every file must have been verified before its last
+// good run began.
+func TestJudgeOffsite(t *testing.T) {
+	lastVerified := verifiedAt.Add(time.Second)
+	for _, tc := range []struct {
+		name     string
+		copiedAt time.Time
+		change   func(*ledger.ArchivedAsset)
+		want     Verdict
+	}{
+		{"verified before the run", lastVerified, func(*ledger.ArchivedAsset) {}, Eligible},
+		{"verified as the run began", verifiedAt, func(*ledger.ArchivedAsset) {}, AwaitingOffsite},
+		{"no good run yet", time.Time{}, func(*ledger.ArchivedAsset) {}, AwaitingOffsite},
+		{"only the video is newer", lastVerified, func(a *ledger.ArchivedAsset) {
+			a.Renditions[1].Passed[ledger.TierContent] = lastVerified
+		}, AwaitingOffsite},
+		{"not verified comes first", time.Time{}, func(a *ledger.ArchivedAsset) { a.UnderRepair = true }, NotVerified},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := eligible()
+			tc.change(&a)
+			if got := Judge(a, addedBefore, &tc.copiedAt); got != tc.want {
 				t.Fatalf("Judge = %s, want %s", got, tc.want)
 			}
 		})

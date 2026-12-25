@@ -58,6 +58,7 @@ type Ledger interface {
 	DriveTotals(ctx context.Context) (files, bytes, deleted int64, err error)
 	LastFinishedRun(ctx context.Context, kind string) (ledger.Run, error)
 	LastCompletedRun(ctx context.Context, kind string) (ledger.Run, error)
+	LastOKRun(ctx context.Context, kind string) (ledger.Run, error)
 	FirstRun(ctx context.Context, kind string) (ledger.Run, error)
 	LastFinishedRunWith(ctx context.Context, kind, field string) (ledger.Run, error)
 	Runs(ctx context.Context, kind string, beforeID int64, limit int) ([]ledger.Run, error)
@@ -332,10 +333,10 @@ func (s *Service) offsite(ctx context.Context) (*agentv3.Offsite, error) {
 	if out.LastRun, err = s.lastRun(ctx, app.OffsiteRunKind); err != nil {
 		return nil, err
 	}
-	last, err := s.db.LastCompletedRun(ctx, app.OffsiteRunKind)
+	last, err := s.db.LastOKRun(ctx, app.OffsiteRunKind)
 	switch {
 	case err == nil:
-		out.CurrentAt = timestamppb.New(*last.FinishedAt) // completed runs are finished
+		out.CurrentAt = timestamppb.New(*last.FinishedAt) // successful runs are finished
 		rep, parseErr := app.ParseOffsiteReport(last.Detail)
 		if parseErr != nil {
 			return nil, internal(parseErr)
@@ -616,6 +617,7 @@ func (s *Service) GetSettings(context.Context, *agentv3.GetSettingsRequest) (*ag
 		DownloaderConfig:                 c.Kei.Config,
 		DownloaderCheckpointAlertCycles:  int32(c.Kei.CheckpointAlertCycles), //nolint:gosec // validated 2..100
 		SafeToDeleteMinAgeSeconds:        int64(c.SafeToDelete.MinAge.Std().Seconds()),
+		SafeToDeleteHealthMaxAgeSeconds:  int64(c.SafeToDelete.HealthMaxAge.Std().Seconds()),
 		IcloudQuietAfterSeconds:          int64(c.ICloud.QuietAfter.Std().Seconds()),
 		VideoProbe:                       &agentv3.ToolPin{Binary: c.FFmpeg.FFprobe, Version: c.FFmpeg.Version},
 		Thumbnailer:                      &agentv3.ToolPin{Binary: c.FFmpeg.FFmpeg, Version: c.FFmpeg.Version},
@@ -953,7 +955,7 @@ func libraryPageToken(c ledger.LibraryCursor) (string, error) {
 // safeToDelete judges the archive now, against the agent's latest storage check.
 func (s *Service) safeToDelete(ctx context.Context) (app.SafeToDelete, error) {
 	st, _ := s.agent.Hub().Snapshot()
-	r, err := app.BuildSafeToDelete(ctx, s.db, s.cfg.SafeToDelete.MinAge.Std(), st.Storage, s.now())
+	r, err := app.BuildSafeToDelete(ctx, s.db, s.cfg, st.Storage, s.now())
 	if err != nil {
 		return app.SafeToDelete{}, internal(err)
 	}
@@ -985,14 +987,16 @@ func (s *Service) GetSafeToDelete(ctx context.Context, req *agentv3.GetSafeToDel
 		return nil, err
 	}
 	out := &agentv3.SafeToDelete{
-		Withheld:      r.Withheld,
-		Assets:        int64(len(r.Items)),
-		Bytes:         r.Bytes(),
-		NotVerified:   int64(r.Counts[policy.NotVerified]),
-		AwaitingScrub: int64(r.Counts[policy.AwaitingScrub]),
-		TooRecent:     int64(r.Counts[policy.TooRecent]),
-		MinAgeSeconds: int64(s.cfg.SafeToDelete.MinAge.Std().Seconds()),
-		ExportPath:    filepath.Join(s.cfg.Storage.Root, export.SafeToDeleteFile),
+		Withheld:        r.Withheld,
+		Assets:          int64(len(r.Items)),
+		Bytes:           r.Bytes(),
+		NotVerified:     int64(r.Counts[policy.NotVerified]),
+		AwaitingScrub:   int64(r.Counts[policy.AwaitingScrub]),
+		TooRecent:       int64(r.Counts[policy.TooRecent]),
+		AwaitingOffsite: int64(r.Counts[policy.AwaitingOffsite]),
+		Offsite:         r.Offsite,
+		MinAgeSeconds:   int64(s.cfg.SafeToDelete.MinAge.Std().Seconds()),
+		ExportPath:      filepath.Join(s.cfg.Storage.Root, export.SafeToDeleteFile),
 	}
 	for _, m := range r.Months(loc) {
 		out.Months = append(out.Months, &agentv3.SafeToDeleteMonth{

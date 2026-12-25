@@ -91,16 +91,22 @@ func ParseLedgerBackupReport(detail string) (LedgerBackupReport, error) {
 // ledger backup just written.
 func (a *Agent) maintain(ctx context.Context) error {
 	every := MaintenanceEvery(a.cfg)
-	errs := []error{
-		a.runIfDue(ctx, DriveSyncRunKind, every[DriveSyncRunKind], PhaseSyncingDrive, a.syncDrive),
-		a.runIfDue(ctx, ScrubRunKind, every[ScrubRunKind], PhaseCheckingArchive, a.scrub),
-		a.runIfDue(ctx, LedgerBackupRunKind, every[LedgerBackupRunKind], PhaseBackingUpLedger, a.backupLedger),
-		a.runIfDue(ctx, IPhoneBackupRunKind, every[IPhoneBackupRunKind], PhaseCheckingIPhoneBackups, a.checkIPhoneBackups),
-	}
+	_, driveErr := a.runIfDue(ctx, DriveSyncRunKind, every[DriveSyncRunKind], PhaseSyncingDrive, a.syncDrive)
+	scrubbed, scrubErr := a.runIfDue(ctx, ScrubRunKind, every[ScrubRunKind], PhaseCheckingArchive, a.scrub)
+	_, backupErr := a.runIfDue(ctx, LedgerBackupRunKind, every[LedgerBackupRunKind], PhaseBackingUpLedger, a.backupLedger)
+	_, iphoneErr := a.runIfDue(ctx, IPhoneBackupRunKind, every[IPhoneBackupRunKind], PhaseCheckingIPhoneBackups, a.checkIPhoneBackups)
+	errs := []error{driveErr, scrubErr, backupErr, iphoneErr}
+	var copied bool
 	if a.cfg.Offsite.Enabled() {
-		errs = append(errs, a.runIfDue(ctx, OffsiteRunKind, every[OffsiteRunKind], PhaseCopyingOffsite, a.copyOffsite))
+		var offsiteErr error
+		copied, offsiteErr = a.runIfDue(ctx, OffsiteRunKind, every[OffsiteRunKind], PhaseCopyingOffsite, a.copyOffsite)
+		errs = append(errs, offsiteErr)
 		// Once the run is recorded: one that just completed dates the copy.
 		a.alertOffsiteStale(ctx)
+	}
+	// Both can take items off the list, or put them on it.
+	if (scrubbed || copied) && a.checkArchive() == nil {
+		errs = append(errs, a.exportSafeToDelete(ctx))
 	}
 	return errors.Join(errs...)
 }
@@ -108,21 +114,21 @@ func (a *Agent) maintain(ctx context.Context) error {
 // job does one maintenance task and returns its report and whether it succeeded.
 type job func(context.Context) (report any, ok bool)
 
-// runIfDue runs do when no run of kind has completed within every. A run that
-// could not do its work is retried at the next cycle.
-func (a *Agent) runIfDue(ctx context.Context, kind string, every time.Duration, p Phase, do job) error {
+// runIfDue runs do when no run of kind has completed within every, and reports
+// whether it ran. A run that could not do its work is retried at the next cycle.
+func (a *Agent) runIfDue(ctx context.Context, kind string, every time.Duration, p Phase, do job) (bool, error) {
 	last, err := a.db.LastCompletedRun(ctx, kind)
 	switch {
 	case errors.Is(err, ledger.ErrNotFound):
 	case err != nil:
 		a.log.ErrorContext(ctx, "run not started: its last run could not be read", logging.KeyRunKind, kind, "err", err)
-		return err
+		return false, err
 	case a.now().Before(dueAt(*last.FinishedAt, every)): // completed runs are finished
-		return nil
+		return false, nil
 	}
 	a.setPhase(p)
 	defer a.setPhase(PhaseIdle)
-	return a.recordRun(ctx, kind, func(ctx context.Context) (any, bool, error) {
+	return true, a.recordRun(ctx, kind, func(ctx context.Context) (any, bool, error) {
 		rep, ok := do(ctx)
 		return rep, ok, nil
 	})

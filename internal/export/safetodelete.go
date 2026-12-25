@@ -15,13 +15,18 @@ import (
 const SafeToDeleteFile = "safe-to-delete.csv"
 
 var safeToDeleteHeader = []string{
-	"created_at", "added_at", "filename", "kind", "size_bytes", "path", "library", "asset_id",
+	"created_at", "added_at", "filename", "kind", "size_bytes", "path", "library", "asset_id", "offsite_copy",
 }
 
 // WriteSafeToDelete replaces safe-to-delete.csv under root with items, in
 // their order: one row per iCloud Photos item, its size being that of all of
-// its archived files and its path that of its original.
-func WriteSafeToDelete(root string, items []ledger.ArchivedAsset) error {
+// its archived files and its path that of its original. offsite says whether an
+// off-site copy holds them too ("yes"), or none is configured ("no").
+func WriteSafeToDelete(root string, items []ledger.ArchivedAsset, offsite bool) error {
+	held := "no"
+	if offsite {
+		held = "yes"
+	}
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	if err := w.Write(safeToDeleteHeader); err != nil {
@@ -38,7 +43,7 @@ func WriteSafeToDelete(root string, items []ledger.ArchivedAsset) error {
 		}
 		if err := w.Write([]string{
 			timestamp(a.CreatedAt), timestamp(a.AddedAt), a.Filename, string(a.Kind),
-			strconv.FormatInt(a.SizeBytes(), 10), filepath.ToSlash(rel), a.Library, a.AssetID,
+			strconv.FormatInt(a.SizeBytes(), 10), filepath.ToSlash(rel), a.Library, a.AssetID, held,
 		}); err != nil {
 			return fmt.Errorf("write safe-to-delete row: %w", err)
 		}
@@ -47,5 +52,7 @@ func WriteSafeToDelete(root string, items []ledger.ArchivedAsset) error {
 	if err := w.Error(); err != nil {
 		return fmt.Errorf("export safe-to-delete: %w", err)
 	}
-	return platform.WriteFile(filepath.Join(root, SafeToDeleteFile), buf.Bytes())
+	// Often the same as before: an unchanged file is not uploaded off-site again.
+	_, err := platform.WriteFileIfChanged(filepath.Join(root, SafeToDeleteFile), buf.Bytes(), platform.WriteFile)
+	return err
 }
