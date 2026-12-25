@@ -71,9 +71,9 @@ func TestPinsNeedRcloneOnlyBehindRclone(t *testing.T) {
 		t.Fatalf("local repository pins = %+v", pins)
 	}
 	remote := local
-	remote.Repository, remote.RcloneBinary, remote.RcloneVersion = "rclone:drive:homecloud", "/opt/rclone", "1.76.0"
+	remote.Repository, remote.RcloneBinary, remote.RcloneVersion = "rclone:drive:homecloud", "/opt/rclone", "1.76.1"
 	pins := Pins(remote)
-	if len(pins) != 2 || pins[1].Name != "rclone" || pins[1].Want != "1.76.0" {
+	if len(pins) != 2 || pins[1].Name != "rclone" || pins[1].Want != "1.76.1" {
 		t.Fatalf("rclone repository pins = %+v", pins)
 	}
 	for _, out := range []string{"restic 0.20.0 compiled with go1.27.4 on windows/amd64\n"} {
@@ -81,7 +81,7 @@ func TestPinsNeedRcloneOnlyBehindRclone(t *testing.T) {
 			t.Fatalf("restic version not read from %q", out)
 		}
 	}
-	if m := pins[1].Pattern.FindStringSubmatch("rclone v1.76.0\n- os/version: Microsoft Windows 11\n"); m == nil || m[1] != "1.76.0" {
+	if m := pins[1].Pattern.FindStringSubmatch("rclone v1.76.1\n- os/version: Microsoft Windows 11\n"); m == nil || m[1] != "1.76.1" {
 		t.Fatal("rclone version not read")
 	}
 }

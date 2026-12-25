@@ -15,15 +15,15 @@
 # pnpm's own image at the version ui/package.json's packageManager names (bump
 # both together, with pnpm self-update; Dependabot leaves this image alone),
 # which installs the Node.js that ui/package.json's devEngines.runtime pins.
-FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.26.0@sha256:a786cedd8eb12b4952d107fc1fd803b1f5dbd09bbe6b3ff324bdbabcb582e842 AS ui
+FROM --platform=$BUILDPLATFORM ghcr.io/pnpm/pnpm:12.30.1@sha256:3124aecab7198bf53e203bad0cb9bb21e07840bffaad6482737bc7ec28c4a448 AS ui
 WORKDIR /src/ui
-COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
+COPY ui/package.json ui/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY ui/ ./
 RUN pnpm build
 
 # homecloud and homecloud-agent: pure Go, cross-compiled for the target.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS go
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
@@ -37,7 +37,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 
 # kei, the iCloud Photos downloader: its release binary, checked against the
 # release's published SHA-256 (kei v0.26.0 SHA256SUMS.txt).
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS kei
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS kei
 ARG TARGETARCH
 ARG KEI_VERSION=0.26.0
 ARG KEI_SHA256_AMD64=64375e0a8f924b9b20aee0dcafc5bc941df1cb8ead4b814a1d514065ad221cb4
@@ -58,14 +58,14 @@ RUN set -eu; \
 # were verified once (restic: CF8F18F2844575973F79D4E191A6868BD3F7A907,
 # rclone: FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA). restic 0.20.0's binaries
 # are built with Go 1.27.4.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS offsite
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS offsite
 ARG TARGETARCH
 ARG RESTIC_VERSION=0.20.0
 ARG RESTIC_SHA256_AMD64=0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
 ARG RESTIC_SHA256_ARM64=1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef
-ARG RCLONE_VERSION=1.76.0
-ARG RCLONE_SHA256_AMD64=b00f00b3266c3764413afe599d3ec316f6f43b3e0ea8a0bc1d186d2133e46df7
-ARG RCLONE_SHA256_ARM64=ee169016675e23a69d77240565133ff7dbc9b33d16fa8f7053d4af39f1eaeb78
+ARG RCLONE_VERSION=1.76.1
+ARG RCLONE_SHA256_AMD64=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+ARG RCLONE_SHA256_ARM64=3eef4b7ed3f71f9d8c37ab63939caafb35f61441819bb91c53b4ce5c1181c698
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl bzip2 unzip && rm -rf /var/lib/apt/lists/*
 RUN set -eu; \
     case "$TARGETARCH" in \
@@ -89,7 +89,7 @@ RUN set -eu; \
 # libjxl (JPEG XL previews in DNG 1.7 files) and zlib (PNG); autodetection is
 # off so nothing else slips in. Only ffmpeg and ffprobe are built, without
 # network support.
-FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS ffmpeg
+FROM --platform=$BUILDPLATFORM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS ffmpeg
 ARG BUILDARCH
 ARG TARGETARCH
 ARG FFMPEG_VERSION=9.1
@@ -130,7 +130,7 @@ RUN set -eu; \
     make install
 
 # The runtime: Debian 13 (kei needs glibc 2.39 or newer).
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 # smartctl reads the archive drives' health (drive_health.source = "smartctl")
 # in the smartctl sidecar, a container of its own (`homecloud smartctl serve`,
 # deploy/compose.yaml); the agent's container has neither the drives nor any

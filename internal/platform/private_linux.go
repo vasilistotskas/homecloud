@@ -46,7 +46,7 @@ func MakePrivate(dir string) (bool, error) {
 	if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Geteuid() {
 		return false, err
 	}
-	if err := os.Chmod(dir, privateMode); err != nil {
+	if err := os.Chmod(dir, privateMode); err != nil { //nolint:gosec // a folder: its owner needs the search bit (0700)
 		return false, fmt.Errorf("make %s private: %w", dir, err)
 	}
 	if err := CheckPrivate(dir); err != nil {

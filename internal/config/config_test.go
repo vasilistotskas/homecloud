@@ -344,7 +344,7 @@ func testOffsite() Offsite {
 	return Offsite{
 		Repository:   "rclone:homecloud-offsite:homecloud-offsite",
 		ResticBinary: filepath.Join(testTools, "restic", "restic"), ResticVersion: "0.20.0",
-		RcloneBinary: filepath.Join(testTools, "rclone", "rclone"), RcloneVersion: "1.76.0",
+		RcloneBinary: filepath.Join(testTools, "rclone", "rclone"), RcloneVersion: "1.76.1",
 		Interval: Duration(24 * time.Hour), MaxDuration: Duration(4 * time.Hour),
 		ReadParts: 30, SampleFiles: 20, StaleAfter: Duration(72 * time.Hour),
 	}

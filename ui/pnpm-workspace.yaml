@@ -1,7 +1,0 @@
-# typescript-eslint 8.74 declares an optional peer on @typescript/native for
-# its experimental tsgo backend, which needs TypeScript 7.1 (only a release
-# candidate so far). Our @typescript/native is TypeScript 7.0, the compiler
-# `pnpm typecheck` runs, and the lint config does not use that backend, so the
-# peer is removed. Remove this once @typescript/native moves to 7.1.
-overrides:
-  "@typescript-eslint/typescript-estree>@typescript/native:peer": "-"

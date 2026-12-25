@@ -111,7 +111,7 @@ func offsiteAgent(t *testing.T, clock *time.Time) (*Agent, *recordingNotifier, r
 	}
 	agent.cfg.Offsite = config.Offsite{
 		Repository: repo.Repository, ResticBinary: resticBin, ResticVersion: "0.20.0",
-		RcloneBinary: rcloneBin, RcloneVersion: "1.76.0",
+		RcloneBinary: rcloneBin, RcloneVersion: "1.76.1",
 		Interval: config.Duration(24 * time.Hour), MaxDuration: config.Duration(time.Hour),
 		ReadParts: 2, SampleFiles: 5, StaleAfter: config.Duration(72 * time.Hour),
 	}
