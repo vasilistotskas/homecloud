@@ -54,6 +54,15 @@ func TestAlertThrottleSurvivesReopening(t *testing.T) {
 	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0); err != nil || !due {
 		t.Fatalf("first alert: %v, %v", due, err)
 	}
+	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0); err != nil || !due {
+		t.Fatalf("still due while it was not sent: %v, %v", due, err)
+	}
+	if err := db.RecordAlertSent(ctx, "k", t0); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0.Add(-time.Hour)); err != nil || !due {
+		t.Fatalf("after the clock was set back: %v, %v", due, err)
+	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}

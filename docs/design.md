@@ -491,7 +491,7 @@ Immich v3.3.5 (server, machine learning, Valkey and Immich's Postgres, all pinne
 **The opt-in profile:** `deploy/compose.viewer.yaml` (README, "The viewer"). It was run as written against the sample: 150 files imported, none from `Photos/Hidden`, no write errors, and the config applied.
 - Hidden is masked by an empty read-only tmpfs mounted over `Photos/Hidden`, not by an exclusion pattern, so Immich never sees those files.
 - Immich runs in its own network namespace, and Tailscale Serve proxies port 8443 to it by name. Tailscale v1.104.2 reaches a non-localhost backend with `SystemDial`.
-- `deploy/immich.json` turns the version check off. A config file also makes every setting read-only in the web UI.
+- `deploy/immich.json` turns the version check off. A setting the config file names is read-only in the web UI; the others are not (since Immich 4).
 - Dependabot bumps the pins: `compose.viewer.yaml` matches its compose file pattern.
 
 **Scans and edit stacks (implemented, `internal/viewer`):** with `[viewer]` set, each cycle ends with an "updating the viewer" phase.

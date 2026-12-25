@@ -107,42 +107,30 @@ func (db *DB) SaveIPhoneBackup(ctx context.Context, r IPhoneBackupRecord, proble
 	return nil
 }
 
-// AlertDue reports whether the throttled alert key may be sent now (never
-// sent, or last sent at least every ago) and, if so, records it as sent.
-func (db *DB) AlertDue(ctx context.Context, key string, every time.Duration, now time.Time) (due bool, err error) {
-	tx, err := db.w.BeginTx(ctx, nil)
-	if err != nil {
-		return false, fmt.Errorf("alert throttle: begin: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, tx.Rollback())
-		}
-	}()
+// AlertDue reports whether the throttled alert key may be sent now: never
+// sent, last sent at least every ago, or last sent in the future (the clock
+// was set back). RecordAlertSent records it once it is out.
+func (db *DB) AlertDue(ctx context.Context, key string, every time.Duration, now time.Time) (bool, error) {
 	var sent string
-	switch err = tx.QueryRowContext(ctx, `SELECT sent_at FROM alert_throttle WHERE key = ?`, key).Scan(&sent); {
+	switch err := db.r.QueryRowContext(ctx, `SELECT sent_at FROM alert_throttle WHERE key = ?`, key).Scan(&sent); {
 	case errors.Is(err, sql.ErrNoRows):
-		err = nil
+		return true, nil
 	case err != nil:
 		return false, fmt.Errorf("alert throttle %s: %w", key, err)
-	default:
-		last, parseErr := parseTime(sent)
-		if parseErr != nil {
-			return false, parseErr
-		}
-		if now.Sub(last) < every {
-			if err = tx.Commit(); err != nil {
-				return false, fmt.Errorf("alert throttle: commit: %w", err)
-			}
-			return false, nil
-		}
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO alert_throttle (key, sent_at) VALUES (?, ?)
+	last, err := parseTime(sent)
+	if err != nil {
+		return false, err
+	}
+	since := now.Sub(last)
+	return since < 0 || since >= every, nil
+}
+
+// RecordAlertSent records that the throttled alert key was sent at now.
+func (db *DB) RecordAlertSent(ctx context.Context, key string, now time.Time) error {
+	if _, err := db.w.ExecContext(ctx, `INSERT INTO alert_throttle (key, sent_at) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET sent_at = excluded.sent_at`, key, formatTime(now)); err != nil {
-		return false, fmt.Errorf("alert throttle %s: %w", key, err)
+		return fmt.Errorf("alert throttle %s: %w", key, err)
 	}
-	if err = tx.Commit(); err != nil {
-		return false, fmt.Errorf("alert throttle: commit: %w", err)
-	}
-	return true, nil
+	return nil
 }

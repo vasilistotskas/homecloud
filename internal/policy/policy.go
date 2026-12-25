@@ -3,6 +3,7 @@
 package policy
 
 import (
+	"slices"
 	"time"
 
 	"github.com/vasilistotskas/homecloud/internal/ledger"
@@ -43,14 +44,19 @@ func Judge(a ledger.ArchivedAsset, addedBefore time.Time) Verdict {
 	return Eligible
 }
 
-// verified: the asset is verified, its original is archived, every file
-// passed each tier it requires and none has a recorded failure or a pending
+// verified: the asset is verified, its original is archived (both halves of a
+// Live Photo), every file passed each tier it requires and none has a recorded failure or a pending
 // repair.
 func verified(a ledger.ArchivedAsset) bool {
 	if a.State != ledger.StateVerified || a.UnderRepair {
 		return false
 	}
 	if _, ok := a.Original(); !ok {
+		return false
+	}
+	if a.Kind == ledger.KindLivePhoto && !slices.ContainsFunc(a.Renditions, func(r ledger.RenditionEvidence) bool {
+		return r.Version == ledger.VersionLiveOriginal
+	}) {
 		return false
 	}
 	for _, r := range a.Renditions {

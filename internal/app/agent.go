@@ -143,11 +143,12 @@ func (a *Agent) RequestCycle() bool {
 	}
 }
 
-// closeInterrupted records every run left unfinished by a previous agent
+// CloseInterrupted records every run left unfinished by a previous agent
 // process as failed. Only one agent runs at a time (platform.AcquireInstance),
 // so a run still open at startup was interrupted: on Windows the agent is
-// ended without notice at logoff or shutdown.
-func (a *Agent) closeInterrupted(ctx context.Context) error {
+// ended without notice at logoff or shutdown. Call it once, before Run: its
+// failure is a failed start.
+func (a *Agent) CloseInterrupted(ctx context.Context) error {
 	runs, err := a.db.UnfinishedRuns(ctx)
 	if err != nil {
 		return err
@@ -183,9 +184,6 @@ func (a *Agent) closeInterrupted(ctx context.Context) error {
 // (scrub, ledger backup), then again schedule.sync_interval later or as soon
 // as one is requested, until ctx ends.
 func (a *Agent) Run(ctx context.Context) error {
-	if err := a.closeInterrupted(ctx); err != nil {
-		return fmt.Errorf("close interrupted runs: %w", err)
-	}
 	interval := a.cfg.Schedule.SyncInterval.Std()
 	for {
 		// Runs log their own failures (recordRun); the next cycle tries again.
@@ -544,15 +542,20 @@ func (a *Agent) alertAuth(ctx context.Context) {
 // alertRepeated sends m at most once per notify.repeat_every for key, so a
 // condition that persists across cycles does not alert every cycle. The ledger
 // keeps the throttle, so restarts do not resend. When the throttle cannot be
-// read the alert is sent: a duplicate is better than a lost alert.
+// read the alert is sent: a duplicate is better than a lost alert. Only an
+// alert that got out is recorded, so one lost to the network is sent by the
+// next cycle.
 func (a *Agent) alertRepeated(ctx context.Context, key string, m notify.Msg) {
 	due, err := a.db.AlertDue(ctx, key, a.cfg.Notify.RepeatEvery.Std(), a.now())
 	if err != nil {
 		a.log.ErrorContext(ctx, "alert throttle unavailable; sending", "key", key, "err", err)
 		due = true
 	}
-	if due {
-		a.alert(ctx, m)
+	if !due || !a.alert(ctx, m) {
+		return
+	}
+	if err := a.db.RecordAlertSent(ctx, key, a.now()); err != nil {
+		a.log.ErrorContext(ctx, "alert not recorded; it may repeat early", "key", key, "err", err)
 	}
 }
 
@@ -656,14 +659,15 @@ func (a *Agent) logKeiSync(ctx context.Context, outcome kei.Outcome, syncErr err
 	return &rep
 }
 
-// alert sends m and logs that it did (alert titles and bodies name no file
-// or device).
-func (a *Agent) alert(ctx context.Context, m notify.Msg) {
+// alert sends m and reports and logs whether it got out (alert titles and
+// bodies name no file or device).
+func (a *Agent) alert(ctx context.Context, m notify.Msg) bool {
 	if err := a.notify.Send(ctx, m); err != nil {
 		a.log.ErrorContext(ctx, "alert not sent", "title", m.Title, "err", err)
-		return
+		return false
 	}
 	a.log.InfoContext(ctx, "alert sent", "title", m.Title)
+	return true
 }
 
 // ParseCycleReport decodes the detail recorded for a finished cycle run.

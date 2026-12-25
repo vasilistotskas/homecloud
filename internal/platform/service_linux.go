@@ -114,7 +114,9 @@ func renderUnit(t Task) ([]byte, error) {
 			strings.Join(exec, " "), escapeSpecifiers(t.WorkingDir))
 		return b.Bytes(), nil
 	}
-	fmt.Fprintf(&b, "[Service]\nType=notify\nExecStart=%s\nWorkingDirectory=%s\nRestart=on-failure\nRestartSec=10s\n\n",
+	// Starting checks up to six programs, each for up to two minutes
+	// (tool.Pin); systemd's default would end a slow start after 90 s.
+	fmt.Fprintf(&b, "[Service]\nType=notify\nTimeoutStartSec=15min\nExecStart=%s\nWorkingDirectory=%s\nRestart=on-failure\nRestartSec=10s\n\n",
 		strings.Join(exec, " "), escapeSpecifiers(t.WorkingDir))
 	b.WriteString("[Install]\nWantedBy=default.target\n")
 	return b.Bytes(), nil

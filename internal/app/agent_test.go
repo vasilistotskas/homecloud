@@ -147,11 +147,15 @@ func fakeKeiDownload(content string) error {
 type recordingNotifier struct {
 	mu   sync.Mutex
 	msgs []notify.Msg
+	err  error // when set, nothing gets out
 }
 
 func (r *recordingNotifier) Send(_ context.Context, m notify.Msg) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.err != nil {
+		return r.err
+	}
 	r.msgs = append(r.msgs, m)
 	return nil
 }

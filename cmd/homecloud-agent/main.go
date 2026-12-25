@@ -176,6 +176,9 @@ func runAgent(args []string) (err error) {
 		log.InfoContext(ctx, "thumbnail cache pruned", "superseded", removed)
 	}
 	agent := app.NewAgent(cfg, db, log, notifier, logs.kei, renderer, time.Now)
+	if err = agent.CloseInterrupted(ctx); err != nil {
+		return fmt.Errorf("close interrupted runs: %w", err)
+	}
 
 	// The local API is non-critical: if it cannot serve, archiving continues.
 	webDone := make(chan struct{})

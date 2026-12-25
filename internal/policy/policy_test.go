@@ -27,7 +27,7 @@ func eligible() ledger.ArchivedAsset {
 				Passed: map[ledger.Tier]time.Time{ledger.TierContent: verifiedAt}, ConfirmedAt: ptr(scrubbed),
 			},
 			{
-				Version: "live", MediaType: "live_photo_video", RequiresStructure: true, RequiresProbe: true,
+				Version: ledger.VersionLiveOriginal, MediaType: "live_photo_video", RequiresStructure: true, RequiresProbe: true,
 				Passed: map[ledger.Tier]time.Time{
 					ledger.TierContent: verifiedAt, ledger.TierStructure: verifiedAt, ledger.TierProbe: verifiedAt.Add(time.Second),
 				},
@@ -51,6 +51,8 @@ func TestJudge(t *testing.T) {
 		{"a failed file", func(a *ledger.ArchivedAsset) { a.Renditions[1].Failed = true }, NotVerified},
 		{"a required tier missing", func(a *ledger.ArchivedAsset) { delete(a.Renditions[1].Passed, ledger.TierProbe) }, NotVerified},
 		{"no original on disk", func(a *ledger.ArchivedAsset) { a.Renditions[0].Version = "adjusted" }, NotVerified},
+		{"a Live Photo without its video", func(a *ledger.ArchivedAsset) { a.Renditions = a.Renditions[:1] }, NotVerified},
+		{"a Live Photo with only the edited video", func(a *ledger.ArchivedAsset) { a.Renditions[1].Version = "live_adjusted" }, NotVerified},
 		{"never scrubbed", func(a *ledger.ArchivedAsset) {
 			// Each tier pass records the content as confirmed at that time.
 			a.Renditions[1].ConfirmedAt = ptr(verifiedAt.Add(time.Second))

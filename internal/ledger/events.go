@@ -49,6 +49,8 @@ const (
 const (
 	// VersionOriginal is the file as captured.
 	VersionOriginal = "original"
+	// VersionLiveOriginal is a Live Photo's video as captured.
+	VersionLiveOriginal = "live_original"
 	// VersionAdjusted is the edited rendition, when the asset was edited.
 	VersionAdjusted = "adjusted"
 )

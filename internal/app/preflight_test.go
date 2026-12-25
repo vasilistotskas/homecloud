@@ -71,7 +71,7 @@ func TestCloseInterruptedRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := agent.closeInterrupted(ctx); err != nil {
+	if err := agent.CloseInterrupted(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if open, err := agent.db.UnfinishedRuns(ctx); err != nil || len(open) != 0 {

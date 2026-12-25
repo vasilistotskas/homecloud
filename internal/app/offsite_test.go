@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/drive"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
+	"github.com/vasilistotskas/homecloud/internal/notify"
 	"github.com/vasilistotskas/homecloud/internal/restic"
 )
 
@@ -348,4 +350,23 @@ func offsiteReport(t *testing.T, a *Agent) OffsiteReport {
 		t.Fatal(err)
 	}
 	return rep
+}
+
+// An alert lost to the network is sent by the next cycle, not after
+// notify.repeat_every.
+func TestAlertNotSentIsTriedAgain(t *testing.T) {
+	clock := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	agent, n, _ := offsiteAgent(t, &clock)
+	ctx := context.Background()
+	m := notify.Msg{Title: "lasting"}
+	n.err = errors.New("no network")
+	agent.alertRepeated(ctx, "k", m)
+	n.err = nil
+	for range 2 { // sent once, then throttled
+		clock = clock.Add(time.Hour)
+		agent.alertRepeated(ctx, "k", m)
+	}
+	if got := n.titles(); !slices.Equal(got, []string{"lasting"}) {
+		t.Fatalf("alerts %q, want one", got)
+	}
 }

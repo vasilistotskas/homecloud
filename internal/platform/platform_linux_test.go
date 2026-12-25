@@ -60,6 +60,7 @@ func TestRenderUnit(t *testing.T) {
 		"Type=notify",
 		`ExecStart="/opt/home cloud/bin/homecloud-agent" "--config" "/home/me/.config/homecloud/config.toml"`,
 		"WorkingDirectory=/opt/home cloud/bin",
+		"TimeoutStartSec=15min",
 		"Restart=on-failure",
 		"WantedBy=default.target",
 	} {
