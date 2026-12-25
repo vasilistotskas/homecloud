@@ -322,6 +322,7 @@ func TestValidate(t *testing.T) {
 		{"offsite read parts zero", offsite(func(o *Offsite) { o.ReadParts = 0 }), "offsite.read_parts"},
 		{"offsite sample files zero", offsite(func(o *Offsite) { o.SampleFiles = 0 }), "offsite.sample_files"},
 		{"offsite stale before two intervals", offsite(func(o *Offsite) { o.StaleAfter = o.Interval }), "offsite.stale_after"},
+		{"more offsite read parts than restic takes", offsite(func(o *Offsite) { o.ReadParts = 257 }), "offsite.read_parts"},
 		{"offsite over an archive whose path is a pattern", func(c *Config) {
 			c.Offsite = testOffsite()
 			c.Storage.Root = filepath.Join(filepath.Dir(testRoot), "Home[Cloud]")

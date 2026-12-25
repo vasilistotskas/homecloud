@@ -652,6 +652,24 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	if !o.Enabled() {
 		return
 	}
+// validateHealthMaxAge: a check must outlive the longest regular gap to the
+// next one, or the safe-to-delete list would come and go.
+func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
+	const longest = 168 * time.Hour
+	gap := c.Schedule.SyncInterval.Std()
+	if c.Offsite.Enabled() {
+		gap += c.Offsite.MaxDuration.Std()
+	}
+	if a := c.SafeToDelete.HealthMaxAge.Std(); a <= gap || a > longest {
+		add("safe_to_delete.health_max_age must be longer than schedule.sync_interval plus offsite.max_duration (%s) and at most %s, got %s",
+			gap, longest, a)
+	}
+}
+
+// maxReadParts is the most parts restic divides a repository into: it picks a
+// pack's part by the first byte of its id (restic check --read-data-subset).
+const maxReadParts = 256
+
 	if strings.TrimSpace(o.Repository) != o.Repository || o.Repository == "" ||
 		strings.ContainsFunc(o.Repository, unicode.IsControl) {
 		add("offsite.repository must be a restic repository such as \"rclone:homecloud-offsite:homecloud-offsite\", got %q", o.Repository)
@@ -685,8 +703,8 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	if d := o.MaxDuration.Std(); d < 15*time.Minute || d > 24*time.Hour {
 		add("offsite.max_duration must be between 15m and 24h, got %s", d)
 	}
-	if o.ReadParts < 1 || o.ReadParts > 1000 {
-		add("offsite.read_parts must be between 1 and 1000, got %d", o.ReadParts)
+	if o.ReadParts < 1 || o.ReadParts > maxReadParts {
+		add("offsite.read_parts must be between 1 and %d, got %d", maxReadParts, o.ReadParts)
 	}
 	if o.SampleFiles < 1 || o.SampleFiles > 1000 {
 		add("offsite.sample_files must be between 1 and 1000, got %d", o.SampleFiles)
