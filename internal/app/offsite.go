@@ -135,7 +135,6 @@ func OffsiteSources(cfg *config.Config) (paths, excludes []string) {
 // of archived files from the snapshot to compare them with the ledger.
 func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 	rep := OffsiteReport{Outcome: OffsiteOutcomeError}
-	defer a.alertOffsiteStale(ctx)
 	fail := func(outcome string, err error) (any, bool) {
 		rep.Outcome, rep.Error = outcome, err.Error()
 		if outcome == OffsiteOutcomeIncomplete {

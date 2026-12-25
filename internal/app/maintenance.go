@@ -99,6 +99,8 @@ func (a *Agent) maintain(ctx context.Context) error {
 	}
 	if a.cfg.Offsite.Enabled() {
 		errs = append(errs, a.runIfDue(ctx, OffsiteRunKind, every[OffsiteRunKind], PhaseCopyingOffsite, a.copyOffsite))
+		// Once the run is recorded: one that just completed dates the copy.
+		a.alertOffsiteStale(ctx)
 	}
 	return errors.Join(errs...)
 }

@@ -318,6 +318,29 @@ func TestOffsiteAlertsWhenStale(t *testing.T) {
 	}
 }
 
+// The first run after the agent was off for longer than stale_after makes the
+// copy current again, so it raises no alert.
+func TestOffsiteNotStaleOnceCopied(t *testing.T) {
+	clock := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	agent, n, repo := offsiteAgent(t, &clock)
+	ctx := context.Background()
+	if err := repo.Init(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := agent.maintain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if rep := offsiteReport(t, agent); rep.Outcome != OffsiteOutcomeOK {
+			t.Fatalf("run at %s: %+v", clock, rep)
+		}
+		clock = clock.Add(73 * time.Hour)
+	}
+	if slices.Contains(n.titles(), "homecloud: off-site copy is out of date") {
+		t.Fatalf("a copy just made is called out of date: %q", n.titles())
+	}
+}
+
 func offsiteReport(t *testing.T, a *Agent) OffsiteReport {
 	t.Helper()
 	rep, err := ParseOffsiteReport(lastRun(t, a, OffsiteRunKind).Detail)
