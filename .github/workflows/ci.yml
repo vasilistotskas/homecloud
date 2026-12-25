@@ -202,7 +202,8 @@ jobs:
         run: go vet ./...
       # The off-site copy's tests run against the restic and rclone the image
       # pins (Dockerfile), checked against the same SHA-256. Not named RCLONE_*
-      # or RESTIC_*: rclone reads every RCLONE_* variable as a flag.
+      # or RESTIC_*: rclone reads every RCLONE_* variable as a flag. 7z, not
+      # unzip, which the Windows runner no longer has (actions/runner-images#15504).
       - name: restic and rclone for the off-site tests
         shell: bash
         env:
@@ -225,7 +226,7 @@ jobs:
           curl -fsSL -o "$restic_asset" "https://github.com/restic/restic/releases/download/v${OFFSITE_RESTIC_VERSION}/${restic_asset}"
           echo "${restic_sum}  ${restic_asset}" | sha256sum -c -
           if [ "$RUNNER_OS" = Windows ]; then
-            unzip -o -q "$restic_asset"
+            7z e -y -bso0 "$restic_asset"
             mv "restic_${OFFSITE_RESTIC_VERSION}_windows_amd64.exe" restic.exe
           else
             bunzip2 -c "$restic_asset" > restic
@@ -235,7 +236,7 @@ jobs:
           rclone_zip="rclone-v${OFFSITE_RCLONE_VERSION}-${rclone_os}-amd64.zip"
           curl -fsSL -o "$rclone_zip" "https://github.com/rclone/rclone/releases/download/v${OFFSITE_RCLONE_VERSION}/${rclone_zip}"
           echo "${rclone_sum}  ${rclone_zip}" | sha256sum -c -
-          unzip -j -o -q "$rclone_zip" "rclone-v${OFFSITE_RCLONE_VERSION}-${rclone_os}-amd64/rclone${exe}"
+          7z e -y -bso0 "$rclone_zip" "rclone-v${OFFSITE_RCLONE_VERSION}-${rclone_os}-amd64/rclone${exe}"
           "./rclone${exe}" version
           echo "HOMECLOUD_TEST_RESTIC=$dir/restic${exe}" >> "$GITHUB_ENV"
           echo "HOMECLOUD_TEST_RCLONE=$dir/rclone${exe}" >> "$GITHUB_ENV"
