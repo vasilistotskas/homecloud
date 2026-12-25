@@ -301,30 +301,118 @@ func TestUploads(t *testing.T) {
 	}
 }
 
+// homecloud's own folder is no destination, whatever way it is reached.
+func TestReservedNameIsRefusedEverywhere(t *testing.T) {
+	for _, name := range []string{".homecloud", ".HomeCloud"} {
+		f := newFixture(t) // no operation has created the folder yet
+		f.write(t, "report.pdf", "data")
+		f.write(t, "sub/"+name, "data")
+		id := strings.Repeat("ab", 16)
+		dir := filepath.Join(f.dir, Reserved)
+		for what, do := range map[string]func() error{
+			"create folder": func() error { return f.svc.CreateFolder("Uploads", "", name) },
+			"rename":        func() error { return f.svc.Rename("Uploads", "report.pdf", name) },
+			"move":          func() error { _, err := f.svc.Move("Uploads", []string{"sub/" + name}, ""); return err },
+			"check upload":  func() error { return f.svc.CheckUpload("Uploads", "", name) },
+			"finish upload": func() error { _, err := f.svc.FinishUpload("Uploads", id, "", name); return err },
+		} {
+			if err := do(); !errors.Is(err, ErrInvalid) {
+				t.Errorf("%s to %s = %v, want ErrInvalid", what, name, err)
+			}
+			if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s to %s made %s: %v", what, name, dir, err)
+			}
+		}
+		// Below the top it is a name like any other.
+		if err := f.svc.CreateFolder("Uploads", "sub", "x"+name); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// An upload expires as a whole, by its last write: its record is written
+// once, as it starts, and must stay while the upload goes on.
 func TestPurgeExpiredUploads(t *testing.T) {
 	f := newFixture(t)
 	dir, err := f.svc.UploadDir("Uploads")
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, fresh := filepath.Join(dir, "old"), filepath.Join(dir, "fresh")
-	for _, p := range []string{old, fresh} {
+	put := func(name string, age time.Duration) {
+		p := filepath.Join(dir, name)
 		if err := os.WriteFile(p, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		if err := os.Chtimes(p, time.Time{}, f.now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.Chtimes(old, time.Time{}, f.now.Add(-8*day)); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(fresh, time.Time{}, f.now.Add(-6*day)); err != nil {
-		t.Fatal(err)
+	put("resumed", 6*day)
+	put("resumed.info", 20*day)
+	put("expired", 8*day)
+	put("expired.info", 20*day)
+	put("record-only.info", 8*day)
+	put("data-only", 8*day)
+	left := func() []string {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		return names
 	}
 	f.svc.Purge(t.Context())
-	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("expired upload kept")
+	if got := left(); !slices.Equal(got, []string{"resumed", "resumed.info"}) {
+		t.Fatalf("left %q; want the resumed upload whole and nothing else", got)
 	}
-	if _, err := os.Stat(fresh); err != nil {
-		t.Fatal("fresh upload removed")
+}
+
+// An expired upload that is resumed while Purge waits for it is kept.
+func TestPurgeKeepsAnUploadResumedMeanwhile(t *testing.T) {
+	f := newFixture(t)
+	dir, err := f.svc.UploadDir("Uploads")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := filepath.Join(dir, "x")
+	if err = os.WriteFile(data, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Chtimes(data, time.Time{}, f.now.Add(-8*day)); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := f.svc.uploadLocks["Uploads"].NewLock("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The holder writes before it lets go, as tusd does.
+	asked := make(chan struct{})
+	if err := lock.Lock(t.Context(), func() { close(asked) }); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); f.svc.Purge(t.Context()) }()
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Purge did not ask for the upload's lock")
+	}
+	if err := os.Chtimes(data, time.Time{}, f.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Purge did not end")
+	}
+	if _, err := os.Stat(data); err != nil {
+		t.Fatalf("the resumed upload is gone: %v", err)
 	}
 }
 

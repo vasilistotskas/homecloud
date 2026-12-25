@@ -13,7 +13,6 @@ import (
 
 	"github.com/tus/tusd/v2/pkg/filestore"
 	tusd "github.com/tus/tusd/v2/pkg/handler"
-	"github.com/tus/tusd/v2/pkg/memorylocker"
 	expslog "golang.org/x/exp/slog"
 
 	"github.com/vasilistotskas/homecloud/internal/auth"
@@ -104,7 +103,7 @@ func Downloads(s *Service, signer *media.Signer, a *auth.Authenticator, log *slo
 // over in X-Forwarded-Proto (dropping every other forwarding header): tusd
 // builds each new upload's absolute URL from it.
 func Uploads(s *Service, log *slog.Logger) (http.Handler, error) {
-	mux := http.NewServeMux()
+	handlers := make(map[string]http.Handler, len(s.locations))
 	// tusd logs every request at info; only its problems are worth keeping.
 	tusLog := expslog.New(tusdLog{h: log.Handler(), level: slog.LevelWarn})
 	for _, loc := range s.locations {
@@ -112,9 +111,21 @@ func Uploads(s *Service, log *slog.Logger) (http.Handler, error) {
 		if err != nil {
 			return nil, err
 		}
-		base := UploadPath(loc.Name)
-		mux.Handle(base, http.StripPrefix(strings.TrimSuffix(base, "/"), h))
+		handlers[loc.Name] = h
 	}
+	// The location is matched as a decoded path segment, whatever characters
+	// its name has and however the client escaped them; tusd gets the rest.
+	mux := http.NewServeMux()
+	mux.HandleFunc(UploadPrefix+"{location}/{id...}", func(w http.ResponseWriter, r *http.Request) {
+		h, ok := handlers[r.PathValue("location")]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		inner := r.Clone(r.Context())
+		inner.URL.Path, inner.URL.RawPath = "/"+r.PathValue("id"), ""
+		h.ServeHTTP(w, inner)
+	})
 	return mux, nil
 }
 
@@ -122,8 +133,7 @@ func (s *Service) uploadHandler(loc, dir string, log *expslog.Logger) (http.Hand
 	store := filestore.New(dir)
 	composer := tusd.NewStoreComposer()
 	store.UseIn(composer)
-	// One agent owns every upload, so locks need not outlive the process.
-	memorylocker.New().UseIn(composer)
+	s.uploadLocks[loc].UseIn(composer)
 	h, err := tusd.NewHandler(tusd.Config{
 		StoreComposer:           composer,
 		BasePath:                UploadPath(loc),

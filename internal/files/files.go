@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -27,6 +28,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/tus/tusd/v2/pkg/memorylocker"
 
 	"github.com/vasilistotskas/homecloud/internal/config"
 )
@@ -64,6 +67,9 @@ const (
 	idBytes      = 8
 	// maxFreeNames bounds the search for a free "name (n).ext".
 	maxFreeNames = 10000
+	// uploadInfoExt is the extension of tusd's record of an upload
+	// (tusd v2, filestore's infoExtension).
+	uploadInfoExt = ".info"
 )
 
 // Service performs every Files operation.
@@ -78,12 +84,22 @@ type Service struct {
 	// mu serializes every change, so the agent's own operations never race
 	// for a name.
 	mu sync.Mutex
+	// uploadLocks is each location's lock on its unfinished uploads, shared
+	// by tusd, which holds one while it writes, and Purge. Never taken while
+	// mu is held: tusd holds an upload's lock when it finishes, which takes mu.
+	uploadLocks map[string]*memorylocker.MemoryLocker
 }
 
 // New returns the service for cfg's locations; diskFree reports the free
 // bytes on a path's volume.
 func New(cfg config.Files, diskFree func(path string) (uint64, error), now func() time.Time, log *slog.Logger) *Service {
+	locks := make(map[string]*memorylocker.MemoryLocker, len(cfg.Locations))
+	for _, l := range cfg.Locations {
+		// One agent owns every upload, so locks need not outlive the process.
+		locks[l.Name] = memorylocker.New()
+	}
 	return &Service{
+		uploadLocks:    locks,
 		locations:      slices.Clone(cfg.Locations),
 		trashRetention: cfg.TrashRetention.Std(),
 		uploadExpiry:   cfg.UploadExpiry.Std(),
@@ -188,7 +204,10 @@ func (s *Service) CreateFolder(loc, dir, name string) error {
 		if err != nil {
 			return err
 		}
-		target := path.Join(parent, name)
+		target, err := child(parent, name)
+		if err != nil {
+			return err
+		}
 		if err := free(root, target); err != nil {
 			return err
 		}
@@ -209,7 +228,10 @@ func (s *Service) Rename(loc, p, newName string) error {
 		if err != nil {
 			return err
 		}
-		dst := path.Join(path.Dir(src), newName)
+		dst, err := child(path.Dir(src), newName)
+		if err != nil {
+			return err
+		}
 		if dst == src {
 			return nil
 		}
@@ -240,7 +262,10 @@ func (s *Service) Move(loc string, paths []string, dest string) (int, error) {
 			if to == src || strings.HasPrefix(to+"/", src+"/") {
 				return fmt.Errorf("%w: %q cannot move into itself", ErrInvalid, p)
 			}
-			dst := path.Join(to, path.Base(src))
+			dst, err := child(to, path.Base(src))
+			if err != nil {
+				return err
+			}
 			if dst == src {
 				moved++
 				continue
@@ -419,8 +444,9 @@ func (s *Service) Purge(ctx context.Context) {
 			return
 		}
 		err := s.change(l.Name, func(root *os.Root) error {
-			return errors.Join(s.purgeTrash(root), s.purgeUploads(root))
+			return s.purgeTrash(root)
 		})
+		err = errors.Join(err, s.purgeUploads(ctx, l.Name))
 		if err != nil && !errors.Is(err, ErrUnavailable) {
 			s.log.ErrorContext(ctx, "files location not cleaned up, retrying at the next pass", "location", l.Name, "err", err)
 		}
@@ -456,7 +482,15 @@ func (s *Service) purgeTrash(root *os.Root) error {
 	return errors.Join(errs...)
 }
 
-func (s *Service) purgeUploads(root *os.Root) error {
+// purgeUploads removes the unfinished uploads of loc that were last written
+// to longer than files.upload_expiry ago. An upload is its data file, which
+// grows, and the record tusd writes once as it starts: both go, or neither.
+func (s *Service) purgeUploads(ctx context.Context, loc string) error {
+	root, err := s.open(loc)
+	if err != nil {
+		return err
+	}
+	defer root.Close() //nolint:errcheck // nothing to flush
 	items, err := fs.ReadDir(root.FS(), uploadsDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -464,18 +498,63 @@ func (s *Service) purgeUploads(root *os.Root) error {
 	if err != nil {
 		return fmt.Errorf("read unfinished uploads: %w", err)
 	}
-	var errs []error
-	cutoff := s.now().Add(-s.uploadExpiry)
+	ids := map[string]bool{}
 	for _, it := range items {
-		info, err := it.Info()
-		if err != nil || !info.ModTime().Before(cutoff) {
+		ids[strings.TrimSuffix(it.Name(), uploadInfoExt)] = true
+	}
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		if expired, err := s.uploadExpired(root, id); err != nil || !expired {
+			errs = append(errs, err)
 			continue
 		}
-		if err := root.Remove(path.Join(uploadsDir, it.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("remove expired upload file %s: %w", it.Name(), err))
-		}
+		errs = append(errs, s.purgeUpload(ctx, root, loc, id))
 	}
 	return errors.Join(errs...)
+}
+
+// uploadExpired reports whether neither file of the upload id was written to
+// within files.upload_expiry; false when there is none.
+func (s *Service) uploadExpired(root *os.Root, id string) (bool, error) {
+	var last time.Time
+	for _, name := range []string{id, id + uploadInfoExt} {
+		info, err := root.Lstat(path.Join(uploadsDir, name))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("unfinished upload %s: %w", name, err)
+		}
+		if info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+	}
+	return !last.IsZero() && last.Before(s.now().Add(-s.uploadExpiry)), nil
+}
+
+// purgeUpload removes the expired upload id, unless it is resumed first: tusd
+// holds its lock while it writes. Asking for the lock makes tusd let go of it,
+// so it is only asked for once an upload has expired.
+func (s *Service) purgeUpload(ctx context.Context, root *os.Root, loc, id string) (err error) {
+	lock, err := s.uploadLocks[loc].NewLock(id)
+	if err != nil {
+		return fmt.Errorf("lock upload %s: %w", id, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
+	defer cancel()
+	if err = lock.Lock(ctx, func() {}); err != nil {
+		return fmt.Errorf("lock upload %s: %w", id, err)
+	}
+	defer func() { err = errors.Join(err, lock.Unlock()) }()
+	if expired, err := s.uploadExpired(root, id); err != nil || !expired {
+		return err
+	}
+	for _, name := range []string{id, id + uploadInfoExt} {
+		if err := root.Remove(path.Join(uploadsDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove expired upload file %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 // Open opens the regular file at p for reading.
@@ -526,7 +605,11 @@ func (s *Service) CheckUpload(loc, dir, name string) error {
 		return err
 	}
 	defer root.Close() //nolint:errcheck // read-only
-	_, err = s.existingDir(root, dir)
+	parent, err := s.existingDir(root, dir)
+	if err != nil {
+		return err
+	}
+	_, err = child(parent, name)
 	return err
 }
 
@@ -546,6 +629,9 @@ func (s *Service) FinishUpload(loc, id, dir, name string) (string, error) {
 		if err != nil {
 			return err
 		}
+		if _, err = child(parent, name); err != nil {
+			return err
+		}
 		dst, err := freeName(root, parent, name)
 		if err != nil {
 			return err
@@ -553,7 +639,7 @@ func (s *Service) FinishUpload(loc, id, dir, name string) (string, error) {
 		if err := root.Rename(path.Join(uploadsDir, id), osPath(dst)); err != nil {
 			return fmt.Errorf("save upload: %w", err)
 		}
-		if err := root.Remove(path.Join(uploadsDir, id+".info")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := root.Remove(path.Join(uploadsDir, id+uploadInfoExt)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			s.log.Warn("finished upload's record not removed; it expires with files.upload_expiry", "err", err)
 		}
 		saved = dst
@@ -578,6 +664,12 @@ func Clean(p string) (string, error) {
 		return "", fmt.Errorf("%w: %q is homecloud's own folder", ErrInvalid, Reserved)
 	}
 	return p, nil
+}
+
+// child is the path of name in the folder parent (a cleaned path), checked
+// like one a caller gave whole: name is valid, and not homecloud's own folder.
+func child(parent, name string) (string, error) {
+	return Clean(path.Join(parent, name))
 }
 
 // windowsReserved are device names Windows refuses as file names, with or
