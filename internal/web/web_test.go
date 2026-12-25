@@ -25,6 +25,7 @@ import (
 
 	agentv3 "github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3"
 	"github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3/agentv3connect"
+	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/api"
 	"github.com/vasilistotskas/homecloud/internal/app"
 	"github.com/vasilistotskas/homecloud/internal/auth"
@@ -47,11 +48,14 @@ type fakeAgent struct {
 	archive error
 	// signedIn is when homecloud was signed in to iCloud.
 	signedIn time.Time
+	alerts   *alert.Alerts
 }
 
 func (f *fakeAgent) Hub() *app.Hub       { return f.hub }
 func (f *fakeAgent) RequestCycle() bool  { return f.started }
 func (f *fakeAgent) CheckArchive() error { return f.archive }
+
+func (f *fakeAgent) Alerts() *alert.Alerts { return f.alerts }
 
 func (f *fakeAgent) ICloudSignedInAt() (time.Time, error) { return f.signedIn, nil }
 
@@ -162,6 +166,7 @@ func setupWith(t *testing.T, publicOrigin string, opts ...func(*fakeAgent)) *env
 
 	discard := slog.New(slog.DiscardHandler)
 	sent := &notes{}
+	agent.alerts = alert.New(db, sent, discard, 24*time.Hour, func() time.Time { return t0 })
 	h, err := web.Handler(web.Options{
 		Listen:       listen,
 		PublicOrigin: publicOrigin,

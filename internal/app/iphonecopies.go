@@ -239,7 +239,7 @@ func (c *copies) verify(ctx context.Context) error {
 			}
 		}
 		if bad > 0 {
-			c.a.alertRepeated(ctx, alertIPhoneCopyDamaged+udid, notify.Msg{
+			c.a.alerts.Lasting(ctx, alertIPhoneCopyDamaged+udid, notify.Msg{
 				Title: "homecloud: an iPhone backup copy is damaged",
 				Body: fmt.Sprintf("%d copy(ies) of an iPhone backup in the archive no longer match what was copied. "+
 					"Check the archive drive's health; the next backup is copied whole.", bad),

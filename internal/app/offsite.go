@@ -142,7 +142,7 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 			return rep, false
 		}
 		a.log.ErrorContext(ctx, "off-site copy not made; tried again next cycle", "outcome", outcome, "err", err)
-		a.alertRepeated(ctx, alertOffsite, notify.Msg{
+		a.alerts.Lasting(ctx, alertOffsite, notify.Msg{
 			Title:    "homecloud: off-site copy failed",
 			Body:     offsiteAdvice(outcome),
 			Priority: notify.PriorityHigh,
@@ -218,7 +218,7 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 		rep.Outcome = OffsiteOutcomeDamaged
 		a.log.ErrorContext(ctx, "the off-site copy is damaged", "check_errors", rep.CheckErrors,
 			"broken_packs", rep.BrokenPacks, "check_messages", rep.CheckMessages, "sample_mismatched", rep.Sample.Mismatched)
-		a.alert(ctx, notify.Msg{
+		a.alerts.Event(ctx, notify.Msg{
 			Title: "homecloud: off-site copy damaged",
 			Body: fmt.Sprintf("Reading back the off-site copy found %d problem(s) in the repository and %d file(s) that do not match the archive. "+
 				"Keep everything in iCloud until it is repaired. The app shows the details.", rep.CheckErrors, rep.Sample.Mismatched),
@@ -468,7 +468,7 @@ func (a *Agent) alertOffsiteStale(ctx context.Context) {
 	if since.IsZero() || a.now().Sub(since) < stale {
 		return
 	}
-	a.alertRepeated(ctx, alertOffsiteStale, notify.Msg{
+	a.alerts.Lasting(ctx, alertOffsiteStale, notify.Msg{
 		Title: "homecloud: off-site copy is out of date",
 		Body: fmt.Sprintf("The off-site copy has had no complete, checked snapshot for more than %s. "+
 			"Keep everything in iCloud until it is current again. The app shows why.", stale),

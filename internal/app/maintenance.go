@@ -139,14 +139,25 @@ func (a *Agent) runIfDue(ctx context.Context, kind string, every time.Duration, 
 // quarantined, so nothing will be deleted from iCloud for its asset.
 func (a *Agent) scrub(ctx context.Context) (any, bool) {
 	var rep ScrubReport
+	// A missing file only means loss when the archive volume itself is there;
+	// the cycle alerts when it is not.
+	if err := a.checkArchive(); err != nil {
+		a.log.ErrorContext(ctx, "scrub not run", "err", err)
+		rep.Error = fmt.Sprintf("archive volume unavailable: %v", err)
+		return rep, false
+	}
 	fail := func(err error) (any, bool) {
 		a.log.ErrorContext(ctx, "scrub failed", "err", err)
 		rep.Error = err.Error()
+		if ctx.Err() == nil {
+			a.alerts.Lasting(ctx, alertScrub, notify.Msg{
+				Title:    "homecloud: integrity check could not run",
+				Body:     "The archive could not be re-checked, so damage would go unnoticed. It is tried again at every sync. See logs.",
+				Priority: notify.PriorityHigh,
+				Tags:     []string{"warning"},
+			})
+		}
 		return rep, false
-	}
-	// A missing file only means loss when the archive volume itself is there.
-	if err := a.checkArchive(); err != nil {
-		return fail(fmt.Errorf("archive volume unavailable: %w", err))
 	}
 	batch, eligible, err := a.db.ScrubBatch(ctx, a.cfg.Schedule.ScrubFraction)
 	if err != nil {
@@ -181,7 +192,7 @@ func (a *Agent) scrub(ctx context.Context) (any, bool) {
 	a.log.InfoContext(ctx, "scrubbed", "eligible", rep.Eligible, "checked", rep.Checked, "passed", rep.Passed,
 		"mismatched", rep.Mismatched, "errored", rep.Errored)
 	if rep.Mismatched > 0 {
-		a.alert(ctx, notify.Msg{
+		a.alerts.Event(ctx, notify.Msg{
 			Title:    "homecloud: archived files changed on disk",
 			Body:     fmt.Sprintf("%d archived file(s) no longer match their download checksum and were quarantined. Nothing will be deleted for those assets. Check the archive drive's health.", rep.Mismatched),
 			Priority: notify.PriorityUrgent,
@@ -189,7 +200,7 @@ func (a *Agent) scrub(ctx context.Context) (any, bool) {
 		})
 	}
 	if unread := rep.Errored + rep.Drive.Errored; unread > 0 {
-		a.alertRepeated(ctx, alertScrubUnread, notify.Msg{
+		a.alerts.Lasting(ctx, alertScrubUnread, notify.Msg{
 			Title: "homecloud: archived files could not be read",
 			Body: fmt.Sprintf("%d archived file(s) could not be read back from the drive. Photos among them are off the safe-to-delete list until they can. "+
 				"Keep everything in iCloud and check the archive drive's health.", unread),
@@ -198,7 +209,7 @@ func (a *Agent) scrub(ctx context.Context) (any, bool) {
 		})
 	}
 	if rep.Drive.Damaged > 0 {
-		a.alert(ctx, notify.Msg{
+		a.alerts.Event(ctx, notify.Msg{
 			Title:    "homecloud: archived iCloud Drive files changed on disk",
 			Body:     fmt.Sprintf("%d archived iCloud Drive file(s) no longer match their checksum. The next iCloud Drive sync downloads them again and keeps the damaged copies aside. Check the archive drive's health.", rep.Drive.Damaged),
 			Priority: notify.PriorityUrgent,
@@ -289,7 +300,7 @@ func (a *Agent) backupLedger(ctx context.Context) (any, bool) {
 	if err := a.writeLedgerBackup(ctx, &rep); err != nil {
 		a.log.ErrorContext(ctx, "ledger backup failed", "err", err)
 		rep.Error = err.Error()
-		a.alertRepeated(ctx, alertBackup, notify.Msg{
+		a.alerts.Lasting(ctx, alertBackup, notify.Msg{
 			Title:    "homecloud: ledger backup failed",
 			Body:     "The daily copy of homecloud's ledger could not be written; it is retried every cycle. See logs.",
 			Priority: notify.PriorityHigh,

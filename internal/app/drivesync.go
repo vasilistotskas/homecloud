@@ -12,6 +12,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/drive"
 	"github.com/vasilistotskas/homecloud/internal/export"
 	"github.com/vasilistotskas/homecloud/internal/icloud"
+	"github.com/vasilistotskas/homecloud/internal/ledger"
 	"github.com/vasilistotskas/homecloud/internal/notify"
 	"github.com/vasilistotskas/homecloud/internal/platform"
 )
@@ -70,6 +71,35 @@ func (a *Agent) ICloudSignedInAt() (time.Time, error) {
 	return s.SignedInAt, nil
 }
 
+// alertDriveSyncFailing alerts when the sync before this one, which just
+// failed whole or in part, did too: Apple's service has hiccups that are gone
+// at the next sync.
+func (a *Agent) alertDriveSyncFailing(ctx context.Context) {
+	if ctx.Err() != nil {
+		return // told to stop
+	}
+	last, err := a.db.LastFinishedRun(ctx, DriveSyncRunKind)
+	if errors.Is(err, ledger.ErrNotFound) {
+		return
+	}
+	if err == nil {
+		var before DriveSyncReport
+		if before, err = ParseDriveSyncReport(last.Detail); err == nil &&
+			before.Outcome != DriveOutcomeError && before.Outcome != DriveOutcomePartial {
+			return
+		}
+	}
+	if err != nil {
+		a.log.ErrorContext(ctx, "the sync before this one could not be read; alerting", "err", err)
+	}
+	a.alerts.Lasting(ctx, alertDriveSync, notify.Msg{
+		Title:    "homecloud: iCloud Drive is not fully archived",
+		Body:     "The last iCloud Drive syncs failed, or could not archive some files. Everything already archived is kept, and it is tried again. The app shows what failed.",
+		Priority: notify.PriorityHigh,
+		Tags:     []string{"warning"},
+	})
+}
+
 // syncDrive archives iCloud Drive under <storage.root>/Drive with homecloud's
 // own iCloud session. It never deletes an archived file.
 func (a *Agent) syncDrive(ctx context.Context) (any, bool) {
@@ -82,6 +112,11 @@ func (a *Agent) syncDrive(ctx context.Context) (any, bool) {
 			level = slog.LevelError
 		}
 		a.log.Log(ctx, level, "iCloud Drive not synced; tried again next sync", "outcome", outcome, "err", err)
+		// The others have an alert of their own: the cycle's for the drive
+		// and its free space, and the sign-in's below.
+		if outcome == DriveOutcomeError {
+			a.alertDriveSyncFailing(ctx)
+		}
 		return rep, false
 	}
 	if err := a.checkArchive(); err != nil {
@@ -126,7 +161,7 @@ func (a *Agent) syncDrive(ctx context.Context) (any, bool) {
 	}
 	a.hub.Changed()
 	if errors.Is(err, icloud.ErrSignInRequired) {
-		a.alertRepeated(ctx, alertICloudSignIn, notify.Msg{
+		a.alerts.Lasting(ctx, alertICloudSignIn, notify.Msg{
 			Title:    "homecloud: iCloud Drive sign-in needed",
 			Body:     "iCloud Drive is not archived until you sign in again: run \"homecloud icloud login\" on this computer. Everything already archived is kept.",
 			Priority: notify.PriorityHigh,
@@ -140,6 +175,7 @@ func (a *Agent) syncDrive(ctx context.Context) (any, bool) {
 	rep.Outcome = DriveOutcomeOK
 	if rep.Failed > 0 {
 		rep.Outcome = DriveOutcomePartial
+		a.alertDriveSyncFailing(ctx)
 	}
 	level := slog.LevelInfo
 	if rep.Failed > 0 { // each failure was logged as it happened

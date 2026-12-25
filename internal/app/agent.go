@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/export"
@@ -30,14 +31,24 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/viewer"
 )
 
-// Notifier delivers operator alerts.
-type Notifier interface {
-	Send(ctx context.Context, m notify.Msg) error
-}
-
-// Alert keys of throttled alerts.
+// Alert keys of lasting alerts.
 const (
-	alertSignIn  = "sign-in"
+	alertSignIn = "sign-in"
+	// alertKeiAccount: Apple reported an account state only the owner can
+	// change (kei exit 4). alertKeiSync: kei failed otherwise.
+	alertKeiAccount = "kei-account"
+	alertKeiSync    = "kei-sync"
+	// alertIngest: kei's manifest could not be read or recorded.
+	alertIngest = "ingest"
+	// alertVerifyUnread: new files could not be read or probed.
+	alertVerifyUnread = "verify-unread"
+	// alertStorage: a drive or array holding the archive is not healthy, or
+	// its health cannot be read.
+	alertStorage = "archive-storage"
+	// alertDriveSync: iCloud Drive syncs keep failing.
+	alertDriveSync = "drive-sync"
+	// alertScrub: the integrity check could not run.
+	alertScrub   = "scrub"
 	alertVolume  = "archive-volume"
 	alertLowDisk = "low-space"
 	alertBackup  = "ledger-backup"
@@ -72,7 +83,7 @@ type Agent struct {
 	cfg    *config.Config
 	db     *ledger.DB
 	log    *slog.Logger
-	notify Notifier
+	alerts *alert.Alerts
 	keiLog io.Writer
 	now    func() time.Time
 	// readStorage finds the drives (and md arrays) holding the archive, and
@@ -102,11 +113,12 @@ type Agent struct {
 }
 
 // NewAgent returns an idle agent. keiLog receives kei's own output.
-func NewAgent(cfg *config.Config, db *ledger.DB, log *slog.Logger, n Notifier, keiLog io.Writer,
+func NewAgent(cfg *config.Config, db *ledger.DB, log *slog.Logger, n alert.Notifier, keiLog io.Writer,
 	renderer *thumbs.Renderer, now func() time.Time,
 ) *Agent {
 	return &Agent{
-		cfg: cfg, db: db, log: log, notify: n, keiLog: keiLog, renderer: renderer, now: now,
+		cfg: cfg, db: db, log: log, keiLog: keiLog, renderer: renderer, now: now,
+		alerts:       alert.New(db, n, log, cfg.Notify.RepeatEvery.Std(), now),
 		readStorage:  func() (platform.Storage, error) { return platform.StorageOf(cfg.Storage.Root) },
 		readDrive:    health.ReaderFor(cfg),
 		checkArchive: func() error { return archive.Check(cfg.Storage.Root, cfg.Storage.ArchiveID) },
@@ -126,6 +138,9 @@ func NewAgent(cfg *config.Config, db *ledger.DB, log *slog.Logger, n Notifier, k
 // CheckArchive reports whether the configured archive volume is mounted at
 // storage.root. Every cycle and scrub checks it first.
 func (a *Agent) CheckArchive() error { return a.checkArchive() }
+
+// Alerts tells the owner of what the API notices.
+func (a *Agent) Alerts() *alert.Alerts { return a.alerts }
 
 // Hub exposes the agent's live status.
 func (a *Agent) Hub() *Hub { return a.hub }
@@ -188,6 +203,7 @@ func (a *Agent) CloseInterrupted(ctx context.Context) error {
 func (a *Agent) Run(ctx context.Context) error {
 	interval := a.cfg.Schedule.SyncInterval.Std()
 	for {
+		a.alerts.Deliver(ctx) // what could not be sent before
 		// Runs log their own failures (recordRun); the next cycle tries again.
 		_ = a.Cycle(ctx)
 		_ = a.maintain(ctx)
@@ -321,7 +337,7 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 
 	// Fail closed: nothing runs against a missing or different archive volume.
 	if err := a.checkArchive(); err != nil {
-		a.alertRepeated(ctx, alertVolume, notify.Msg{
+		a.alerts.Lasting(ctx, alertVolume, notify.Msg{
 			Title:    "homecloud: archive drive not available",
 			Body:     "The configured archive drive is missing or a different drive is mounted there. Nothing is downloaded, checked or deleted until it is back.",
 			Priority: notify.PriorityUrgent,
@@ -351,7 +367,7 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 	switch {
 	case errors.Is(err, platform.ErrLowSpace):
 		// Below storage.min_free_percent: archive what is on disk, download nothing new.
-		a.alertRepeated(ctx, alertLowDisk, notify.Msg{
+		a.alerts.Lasting(ctx, alertLowDisk, notify.Msg{
 			Title:    "homecloud: archive drive almost full",
 			Body:     "Free space is below the configured minimum, so new photos are not downloaded. Existing files are still checked.",
 			Priority: notify.PriorityHigh,
@@ -360,11 +376,11 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 		a.log.WarnContext(ctx, "photos not downloaded: the archive drive is below its free-space minimum", "err", err)
 	case err != nil:
 		errs = append(errs, fmt.Errorf("kei sync: %w", err))
-		a.alert(ctx, notify.Msg{Title: "homecloud: download failed", Body: "kei sync exited unexpectedly; see logs.", Priority: notify.PriorityHigh, Tags: []string{"warning"}})
+		a.alerts.Lasting(ctx, alertKeiSync, notify.Msg{Title: "homecloud: download failed", Body: "kei sync exited unexpectedly; see logs. It is tried again at every sync.", Priority: notify.PriorityHigh, Tags: []string{"warning"}})
 	case outcome == kei.OutcomeAuthRequired:
 		a.alertAuth(ctx)
 	case outcome == kei.OutcomeAuthTerminal:
-		a.alert(ctx, notify.Msg{Title: "homecloud: Apple account needs attention", Body: "Apple reported an account state that needs you (kei exit 4). Run kei login and check appleid.apple.com.", Priority: notify.PriorityUrgent, Tags: []string{"rotating_light"}})
+		a.alerts.Lasting(ctx, alertKeiAccount, notify.Msg{Title: "homecloud: Apple account needs attention", Body: "Apple reported an account state that needs you (kei exit 4). Run kei login and check appleid.apple.com.", Priority: notify.PriorityUrgent, Tags: []string{"rotating_light"}})
 	case outcome == kei.OutcomePartial, outcome == kei.OutcomeOK:
 		// Failed assets are retried next cycle; download logged which.
 	}
@@ -385,6 +401,14 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 	ingested, err := Ingest(ctx, a.cfg, a.db, a.now())
 	rep.Ingested = ingested
 	if err != nil {
+		if ctx.Err() == nil {
+			a.alerts.Lasting(ctx, alertIngest, notify.Msg{
+				Title:    "homecloud: photos are not being checked",
+				Body:     "What kei downloaded could not be read or recorded, so new photos are neither checked nor added to the archive's records. It is tried again at every sync. See logs.",
+				Priority: notify.PriorityHigh,
+				Tags:     []string{"warning"},
+			})
+		}
 		// What the report says of the drive and the ledger must stay current.
 		return rep, errors.Join(append(errs, err, a.checkStorage(ctx), a.exportSafeToDelete(ctx))...)
 	}
@@ -404,11 +428,19 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 	}
 	a.log.InfoContext(ctx, "verified", "checked", verified.Checked, "passed", verified.Passed, "mismatched", verified.Mismatched, "errored", verified.Errored)
 	if verified.Mismatched > 0 {
-		a.alert(ctx, notify.Msg{
+		a.alerts.Event(ctx, notify.Msg{
 			Title:    "homecloud: files failed verification",
 			Body:     fmt.Sprintf("%d file(s) did not match their download checksum or structure and were quarantined. Nothing will be deleted for those assets.", verified.Mismatched),
 			Priority: notify.PriorityUrgent,
 			Tags:     []string{"rotating_light"},
+		})
+	}
+	if verified.Errored > 0 {
+		a.alerts.Lasting(ctx, alertVerifyUnread, notify.Msg{
+			Title:    "homecloud: files could not be checked",
+			Body:     fmt.Sprintf("%d downloaded file(s) could not be read back from the archive drive to check them. It is tried again at every sync. If it goes on, check the drive's health.", verified.Errored),
+			Priority: notify.PriorityHigh,
+			Tags:     []string{"warning"},
 		})
 	}
 	if err := a.checkStorage(ctx); err != nil {
@@ -508,7 +540,7 @@ func (a *Agent) checkPhotosActivity(ctx context.Context) error {
 	}
 	if state == ledger.PhotosQuiet {
 		days := int(now.Sub(*newest).Hours() / 24)
-		a.alertRepeated(ctx, alertPhotosQuiet, notify.Msg{
+		a.alerts.Lasting(ctx, alertPhotosQuiet, notify.Msg{
 			Title: "homecloud: no new photos in iCloud",
 			Body: fmt.Sprintf("Nothing has been added to iCloud Photos for %d days. Photos taken since then may be only on your phone: "+
 				"check that iCloud Photos is on and that iCloud storage is not full.", days),
@@ -539,32 +571,12 @@ func (a *Agent) exportSafeToDelete(ctx context.Context) error {
 
 func (a *Agent) alertAuth(ctx context.Context) {
 	a.log.WarnContext(ctx, "kei needs Apple sign-in (2FA)")
-	a.alertRepeated(ctx, alertSignIn, notify.Msg{
+	a.alerts.Lasting(ctx, alertSignIn, notify.Msg{
 		Title:    "homecloud: Apple sign-in needed",
 		Body:     "New photos are not being downloaded. Run: kei login --config <kei config> and approve the code on your iPhone.",
 		Priority: notify.PriorityHigh,
 		Tags:     []string{"key"},
 	})
-}
-
-// alertRepeated sends m at most once per notify.repeat_every for key, so a
-// condition that persists across cycles does not alert every cycle. The ledger
-// keeps the throttle, so restarts do not resend. When the throttle cannot be
-// read the alert is sent: a duplicate is better than a lost alert. Only an
-// alert that got out is recorded, so one lost to the network is sent by the
-// next cycle.
-func (a *Agent) alertRepeated(ctx context.Context, key string, m notify.Msg) {
-	due, err := a.db.AlertDue(ctx, key, a.cfg.Notify.RepeatEvery.Std(), a.now())
-	if err != nil {
-		a.log.ErrorContext(ctx, "alert throttle unavailable; sending", "key", key, "err", err)
-		due = true
-	}
-	if !due || !a.alert(ctx, m) {
-		return
-	}
-	if err := a.db.RecordAlertSent(ctx, key, a.now()); err != nil {
-		a.log.ErrorContext(ctx, "alert not recorded; it may repeat early", "key", key, "err", err)
-	}
 }
 
 // checkpoint records whether kei kept its iCloud checkpoint in the sync whose
@@ -596,7 +608,7 @@ func (a *Agent) checkpoint(ctx context.Context, s kei.Stats) (*Checkpoint, error
 		"reason", cp.Reason, "blocked_by", cp.Source, "explanation", cp.Explanation)
 	if cp.BlockedCycles >= a.cfg.Kei.CheckpointAlertCycles {
 		// kei's reason is from its fixed vocabulary: it names nothing in the library.
-		a.alertRepeated(ctx, alertCheckpoint, notify.Msg{
+		a.alerts.Lasting(ctx, alertCheckpoint, notify.Msg{
 			Title: "homecloud: photo syncs keep re-listing your library",
 			Body: fmt.Sprintf("kei kept its place in iCloud Photos for %d syncs in a row (%s), so every sync lists the whole library again. "+
 				"Nothing is missed; the app shows kei's explanation.", cp.BlockedCycles, cp.Reason),
@@ -667,17 +679,6 @@ func (a *Agent) logKeiSync(ctx context.Context, outcome kei.Outcome, syncErr err
 	return &rep
 }
 
-// alert sends m and reports and logs whether it got out (alert titles and
-// bodies name no file or device).
-func (a *Agent) alert(ctx context.Context, m notify.Msg) bool {
-	if err := a.notify.Send(ctx, m); err != nil {
-		a.log.ErrorContext(ctx, "alert not sent", "title", m.Title, "err", err)
-		return false
-	}
-	a.log.InfoContext(ctx, "alert sent", "title", m.Title)
-	return true
-}
-
 // ParseCycleReport decodes the detail recorded for a finished cycle run.
 func ParseCycleReport(detail string) (CycleReport, error) {
 	var rep CycleReport
@@ -688,9 +689,9 @@ func ParseCycleReport(detail string) (CycleReport, error) {
 }
 
 // checkStorage reads and judges the drives and arrays holding the archive,
-// publishes the result, and records and alerts on changes. The archive is the
-// only copy of the library, so a drive that predicts its own failure, or an
-// array that lost its redundancy, is urgent.
+// publishes the result, records its changes, and alerts while it is not OK.
+// The archive is the only copy of the library at home, so a drive that
+// predicts its own failure, or an array that lost its redundancy, is urgent.
 func (a *Agent) checkStorage(ctx context.Context) error {
 	report := health.Check(ctx, a.readStorage, a.readDrive, a.now())
 	a.hub.SetStorage(report)
@@ -699,23 +700,33 @@ func (a *Agent) checkStorage(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !changed {
-		return nil
+	if changed {
+		level := map[health.State]slog.Level{
+			health.StateOK:          slog.LevelInfo,
+			health.StateUnavailable: slog.LevelWarn,
+			health.StateWarning:     slog.LevelWarn,
+			health.StateFailing:     slog.LevelError,
+		}[report.State]
+		a.log.Log(ctx, level, "archive storage health changed", "from", previous, "to", report.State, "reasons", report.Reasons)
+		// Better, worse or over: what was last told of has ended.
+		a.alerts.Ended(ctx, alertStorage)
 	}
-	level := map[health.State]slog.Level{
-		health.StateOK:          slog.LevelInfo,
-		health.StateUnavailable: slog.LevelWarn,
-		health.StateWarning:     slog.LevelWarn,
-		health.StateFailing:     slog.LevelError,
-	}[report.State]
-	a.log.Log(ctx, level, "archive storage health changed", "from", previous, "to", report.State, "reasons", report.Reasons)
-	if report.State == health.StateWarning || report.State == health.StateFailing {
-		a.alert(ctx, notify.Msg{
+	switch report.State {
+	case health.StateOK:
+	case health.StateWarning, health.StateFailing:
+		a.alerts.Lasting(ctx, alertStorage, notify.Msg{
 			Title: "homecloud: archive storage needs attention",
 			Body: "The storage holding your archive reports a problem" + storageProblems(report) +
-				". It holds your only copy: replace a failing drive soon, and keep iCloud cleanup off until then. The app shows which and why.",
+				". Replace a failing drive soon, and keep iCloud cleanup off until then. The app shows which and why.",
 			Priority: notify.PriorityUrgent,
 			Tags:     []string{"rotating_light"},
+		})
+	case health.StateUnavailable:
+		a.alerts.Lasting(ctx, alertStorage, notify.Msg{
+			Title:    "homecloud: drive health can't be read",
+			Body:     "The health of the drives holding your archive can't be read, so a failing drive would go unnoticed. The safe-to-delete list stays empty until it can. The app shows why.",
+			Priority: notify.PriorityHigh,
+			Tags:     []string{"warning"},
 		})
 	}
 	return nil

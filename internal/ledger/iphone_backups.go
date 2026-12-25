@@ -106,31 +106,3 @@ func (db *DB) SaveIPhoneBackup(ctx context.Context, r IPhoneBackupRecord, proble
 	}
 	return nil
 }
-
-// AlertDue reports whether the throttled alert key may be sent now: never
-// sent, last sent at least every ago, or last sent in the future (the clock
-// was set back). RecordAlertSent records it once it is out.
-func (db *DB) AlertDue(ctx context.Context, key string, every time.Duration, now time.Time) (bool, error) {
-	var sent string
-	switch err := db.r.QueryRowContext(ctx, `SELECT sent_at FROM alert_throttle WHERE key = ?`, key).Scan(&sent); {
-	case errors.Is(err, sql.ErrNoRows):
-		return true, nil
-	case err != nil:
-		return false, fmt.Errorf("alert throttle %s: %w", key, err)
-	}
-	last, err := parseTime(sent)
-	if err != nil {
-		return false, err
-	}
-	since := now.Sub(last)
-	return since < 0 || since >= every, nil
-}
-
-// RecordAlertSent records that the throttled alert key was sent at now.
-func (db *DB) RecordAlertSent(ctx context.Context, key string, now time.Time) error {
-	if _, err := db.w.ExecContext(ctx, `INSERT INTO alert_throttle (key, sent_at) VALUES (?, ?)
-		ON CONFLICT (key) DO UPDATE SET sent_at = excluded.sent_at`, key, formatTime(now)); err != nil {
-		return fmt.Errorf("alert throttle %s: %w", key, err)
-	}
-	return nil
-}

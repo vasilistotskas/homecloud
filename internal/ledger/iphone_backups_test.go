@@ -2,7 +2,6 @@ package ledger
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -36,43 +35,5 @@ func TestIPhoneBackupRecordsAndStateEvents(t *testing.T) {
 	events, err := db.Events(ctx, EventQuery{Kinds: []string{EventIPhoneBackupChanged}}, 0, 10)
 	if err != nil || len(events) != 3 { // ok, stale, and the other folder's first state
 		t.Fatalf("events = %d, %v; want 3", len(events), err)
-	}
-}
-
-func TestAlertThrottleSurvivesReopening(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "ledger.db")
-	ctx := context.Background()
-	open := func() *DB {
-		t.Helper()
-		db, err := Open(ctx, file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return db
-	}
-	db := open()
-	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0); err != nil || !due {
-		t.Fatalf("first alert: %v, %v", due, err)
-	}
-	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0); err != nil || !due {
-		t.Fatalf("still due while it was not sent: %v, %v", due, err)
-	}
-	if err := db.RecordAlertSent(ctx, "k", t0); err != nil {
-		t.Fatal(err)
-	}
-	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0.Add(-time.Hour)); err != nil || !due {
-		t.Fatalf("after the clock was set back: %v, %v", due, err)
-	}
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// After a restart the alert is still throttled, then due a day later.
-	db = open()
-	t.Cleanup(func() { _ = db.Close() })
-	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0.Add(time.Hour)); err != nil || due {
-		t.Fatalf("after reopening: %v, %v", due, err)
-	}
-	if due, err := db.AlertDue(ctx, "k", 24*time.Hour, t0.Add(25*time.Hour)); err != nil || !due {
-		t.Fatalf("a day later: %v, %v", due, err)
 	}
 }

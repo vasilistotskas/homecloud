@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -52,6 +53,11 @@ type publishRequest struct {
 	Tags     []string `json:"tags,omitempty"`
 }
 
+// ErrRejected marks a message ntfy will never take, however often it is sent:
+// it answered 400 (the request itself is wrong) or 413 (too large). Any other
+// failure (no network, a rate limit, a server error) may pass.
+var ErrRejected = errors.New("ntfy rejects this message")
+
 // Send publishes m and returns an error unless ntfy answers 200 OK.
 func (n *Ntfy) Send(ctx context.Context, m Msg) error {
 	body, err := json.Marshal(publishRequest{Topic: n.topic, Title: m.Title, Message: m.Body, Priority: m.Priority, Tags: m.Tags})
@@ -71,7 +77,11 @@ func (n *Ntfy) Send(ctx context.Context, m Msg) error {
 	defer resp.Body.Close() //nolint:errcheck // response fully handled below
 	if resp.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512)) //nolint:errcheck // best-effort error detail
-		return fmt.Errorf("ntfy publish: HTTP %d: %s", resp.StatusCode, bytes.TrimSpace(detail))
+		err := fmt.Errorf("ntfy publish: HTTP %d: %s", resp.StatusCode, bytes.TrimSpace(detail))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusRequestEntityTooLarge {
+			return fmt.Errorf("%w: %w", ErrRejected, err)
+		}
+		return err
 	}
 	return nil
 }

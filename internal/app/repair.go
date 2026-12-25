@@ -100,7 +100,7 @@ func (a *Agent) abandonRefused(ctx context.Context, root *os.Root, repairs []led
 			continue
 		}
 		a.log.WarnContext(ctx, "repair abandoned", "library", as.library, "asset", as.id, "reason", reason)
-		a.alert(ctx, notify.Msg{
+		a.alerts.Event(ctx, notify.Msg{
 			Title:    "homecloud: repair not possible",
 			Body:     "kei will not download a quarantined file again: " + reason + ". The file is back where it was and stays quarantined.",
 			Priority: notify.PriorityDefault,

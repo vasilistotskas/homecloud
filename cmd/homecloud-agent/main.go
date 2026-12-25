@@ -22,6 +22,7 @@ import (
 	// Viewers name their time zone (GetSafeToDelete); Windows has no zone database.
 	_ "time/tzdata"
 
+	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/api"
 	"github.com/vasilistotskas/homecloud/internal/app"
 	"github.com/vasilistotskas/homecloud/internal/auth"
@@ -86,7 +87,7 @@ func runAgent(args []string) (err error) {
 	defer func() { err = errors.Join(err, logs.Close()) }()
 	log := logs.log
 	notifier := notify.New(cfg.Notify)
-	alert, err := newStartAlert(cfg.Notify, notifier)
+	start, err := newStartAlert(cfg.Notify, notifier)
 	if err != nil {
 		return err
 	}
@@ -106,7 +107,7 @@ func runAgent(args []string) (err error) {
 			if ctx.Err() != nil {
 				break // told to stop while starting
 			}
-			sent, alertErr := alert.refused(end, failedChecks)
+			sent, alertErr := start.refused(end, failedChecks)
 			if alertErr != nil {
 				log.ErrorContext(end, "alert about the refused start", "sent", sent, "err", alertErr)
 			} else if sent {
@@ -206,7 +207,7 @@ func runAgent(args []string) (err error) {
 		log.ErrorContext(ctx, "service manager not told the agent is ready", "err", readyErr)
 	}
 	started = true
-	if clearErr := alert.started(); clearErr != nil {
+	if clearErr := start.started(); clearErr != nil {
 		log.ErrorContext(ctx, "the next refused start may not alert", "err", clearErr)
 	}
 	runErr := agent.Run(ctx)
@@ -222,7 +223,7 @@ func runAgent(args []string) (err error) {
 // serveAPI serves the local API until ctx ends. Clients find it through the
 // discovery file, which is published only once the listener is bound and
 // removed again on shutdown.
-func serveAPI(ctx context.Context, cfg *config.Config, cfgPath string, db *ledger.DB, agent *app.Agent, n app.Notifier,
+func serveAPI(ctx context.Context, cfg *config.Config, cfgPath string, db *ledger.DB, agent *app.Agent, n alert.Notifier,
 	renderer *thumbs.Renderer, log *slog.Logger,
 ) (err error) {
 	token, err := auth.NewToken()

@@ -142,7 +142,7 @@ func (a *Agent) checkIPhoneBackups(ctx context.Context) (any, bool) {
 					}
 					a.log.ErrorContext(ctx, "iPhone backup not copied; tried again next check", "dir", b.Dir, "err", err)
 					d.CopyError = err.Error()
-					a.alertRepeated(ctx, alertIPhoneCopy+b.UDID, notify.Msg{
+					a.alerts.Lasting(ctx, alertIPhoneCopy+b.UDID, notify.Msg{
 						Title:    "homecloud: an iPhone backup could not be copied",
 						Body:     "A healthy iPhone backup could not be copied into the archive. The app shows why; the copy is tried again at the next check.",
 						Priority: notify.PriorityHigh,
@@ -184,7 +184,7 @@ func (a *Agent) checkIPhoneBackups(ctx context.Context) (any, bool) {
 	}
 	switch {
 	case len(rep.DirErrors) > 0:
-		a.alertRepeated(ctx, alertIPhoneCheck, notify.Msg{
+		a.alerts.Lasting(ctx, alertIPhoneCheck, notify.Msg{
 			Title:    "homecloud: iPhone backups could not be checked",
 			Body:     "A configured iPhone backup folder could not be read. Check that it exists and that this account can read it.",
 			Priority: notify.PriorityHigh,
@@ -196,7 +196,7 @@ func (a *Agent) checkIPhoneBackups(ctx context.Context) (any, bool) {
 		if len(a.cfg.IPhoneBackup.Dirs) == 0 {
 			body = "No iPhone backup has arrived yet. Run \"homecloud iphone push\" on the computer Apple's Devices app backs the iPhone up to."
 		}
-		a.alertRepeated(ctx, alertIPhoneNone, notify.Msg{
+		a.alerts.Lasting(ctx, alertIPhoneNone, notify.Msg{
 			Title:    "homecloud: no iPhone backup yet",
 			Body:     body,
 			Priority: notify.PriorityHigh,
@@ -216,7 +216,7 @@ func (a *Agent) checkIPhoneBackups(ctx context.Context) (any, bool) {
 func (a *Agent) ingestPushes(ctx context.Context, cp *copies, incoming string, rep *IPhoneBackupReport) error {
 	defer func() {
 		if len(rep.PushErrors) > 0 {
-			a.alertRepeated(ctx, alertIPhonePush, notify.Msg{
+			a.alerts.Lasting(ctx, alertIPhonePush, notify.Msg{
 				Title:    "homecloud: a pushed iPhone backup was not taken in",
 				Body:     "A backup pushed from another computer could not be taken into the archive. The app shows why; refused backups are sent again by the next push.",
 				Priority: notify.PriorityHigh,
@@ -381,7 +381,7 @@ func (a *Agent) alertIPhoneBackup(ctx context.Context, folder string, s iphoneba
 			iphonebackup.Span(a.cfg.IPhoneBackup.MaxAge.Std())),
 		iphonebackup.StateShrunk: "An iPhone backup is much smaller than before. Check it in Apple's Devices app.",
 	}[s]
-	a.alertRepeated(ctx, alertIPhonePrefix+folder+"/"+string(s), notify.Msg{
+	a.alerts.Lasting(ctx, alertIPhonePrefix+folder+"/"+string(s), notify.Msg{
 		Title:    "homecloud: iPhone backup needs attention",
 		Body:     body,
 		Priority: notify.PriorityHigh,

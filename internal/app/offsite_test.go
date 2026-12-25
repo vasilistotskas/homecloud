@@ -456,11 +456,11 @@ func TestAlertNotSentIsTriedAgain(t *testing.T) {
 	ctx := context.Background()
 	m := notify.Msg{Title: "lasting"}
 	n.err = errors.New("no network")
-	agent.alertRepeated(ctx, "k", m)
+	agent.alerts.Lasting(ctx, "k", m)
 	n.err = nil
 	for range 2 { // sent once, then throttled
 		clock = clock.Add(time.Hour)
-		agent.alertRepeated(ctx, "k", m)
+		agent.alerts.Lasting(ctx, "k", m)
 	}
 	if got := n.titles(); !slices.Equal(got, []string{"lasting"}) {
 		t.Fatalf("alerts %q, want one", got)

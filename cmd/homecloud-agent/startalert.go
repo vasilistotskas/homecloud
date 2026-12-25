@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vasilistotskas/homecloud/internal/app"
+	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/notify"
 	"github.com/vasilistotskas/homecloud/internal/platform"
@@ -27,11 +27,11 @@ const startAlertFile = "start-alert"
 type startAlert struct {
 	path     string
 	every    time.Duration
-	notifier app.Notifier
+	notifier alert.Notifier
 	now      func() time.Time
 }
 
-func newStartAlert(cfg config.Notify, n app.Notifier) (startAlert, error) {
+func newStartAlert(cfg config.Notify, n alert.Notifier) (startAlert, error) {
 	dir, err := platform.StateDir()
 	if err != nil {
 		return startAlert{}, err

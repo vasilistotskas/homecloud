@@ -22,6 +22,7 @@ import (
 
 	agentv3 "github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3"
 	"github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3/agentv3connect"
+	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/app"
 	"github.com/vasilistotskas/homecloud/internal/auth"
 	"github.com/vasilistotskas/homecloud/internal/config"
@@ -78,6 +79,7 @@ type Ledger interface {
 // Agent is the running agent's control surface.
 type Agent interface {
 	Hub() *app.Hub
+	Alerts() *alert.Alerts
 	RequestCycle() bool
 	// CheckArchive reports whether the configured archive volume is mounted.
 	CheckArchive() error
@@ -94,7 +96,7 @@ type Service struct {
 	agentVersion string
 	db           Ledger
 	agent        Agent
-	notify       app.Notifier
+	notify       alert.Notifier
 	auth         *auth.Authenticator
 	media        *media.Signer
 	files        *files.Service
@@ -114,9 +116,10 @@ type Deps struct {
 	AgentVersion string
 	Ledger       Ledger
 	Agent        Agent
-	Notifier     app.Notifier
-	Auth         *auth.Authenticator
-	Media        *media.Signer
+	// Notifier sends the test alert, whose failure is the answer.
+	Notifier alert.Notifier
+	Auth     *auth.Authenticator
+	Media    *media.Signer
 	// Files serves the Files page (docs/design.md §8m).
 	Files *files.Service
 	// Log receives security events (sign-ins, pairings, revocations).
@@ -731,16 +734,12 @@ func (s *Service) PairDevice(ctx context.Context, req *agentv3.PairDeviceRequest
 		return nil, codeError(err)
 	}
 	s.log.InfoContext(ctx, "device paired", "device", id, "name", name, "remote", peer(ctx))
-	if notifyErr := s.notify.Send(ctx, notify.Msg{
+	s.agent.Alerts().Event(ctx, notify.Msg{
 		Title:    "homecloud: a device was paired",
 		Body:     "A device can now use homecloud until it is revoked. If it was not you, revoke it in Settings → Paired devices.",
 		Priority: notify.PriorityHigh,
 		Tags:     []string{"key"},
-	}); notifyErr != nil {
-		s.log.ErrorContext(ctx, "alert not sent", "title", "homecloud: a device was paired", "err", notifyErr)
-	} else {
-		s.log.InfoContext(ctx, "alert sent", "title", "homecloud: a device was paired")
-	}
+	})
 	return &agentv3.PairDeviceResponse{DeviceId: id, Token: token}, nil
 }
 
