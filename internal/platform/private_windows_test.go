@@ -57,8 +57,18 @@ func TestMakePrivate(t *testing.T) {
 }
 
 func TestCheckPrivateWantsAProtectedList(t *testing.T) {
-	// A temp folder inherits its parent's entries.
-	if err := CheckPrivate(t.TempDir()); err == nil || !strings.Contains(err.Error(), "inherits") {
-		t.Fatalf("CheckPrivate on an inheriting folder = %v", err)
+	// The parent is private, so what the folder inherits lets nobody else in,
+	// whatever other programs granted on this computer's temp folder.
+	parent := t.TempDir()
+	if _, err := MakePrivate(parent); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, "inheriting")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := dir + " inherits the permissions of the folder holding it"
+	if err := CheckPrivate(dir); err == nil || err.Error() != want {
+		t.Fatalf("CheckPrivate on an inheriting folder = %v, want %s", err, want)
 	}
 }
