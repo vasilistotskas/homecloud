@@ -501,7 +501,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `homecloud quarantine repair --library L --asset A` | Download the failing files again: the agent's next sync moves each one to `Damaged/<time>/` and has kei download it; the asset leaves quarantine once every file is back, and is checked again. If kei will not download a file again, it is put back and the asset stays quarantined |
 | `homecloud verify` | Ingest kei's manifest and run all outstanding verification, without iCloud |
 | `homecloud notify-test` | Send a test push notification |
-| `homecloud install` / `uninstall` | Register / remove the logon task (Windows) or systemd user unit (Linux) |
+| `homecloud install` / `uninstall` | Register / remove the logon task (Windows) or systemd user unit (Linux); either starts an agent that ended again |
 | `homecloud icloud login` | Sign in to iCloud in a terminal (password, then a code from a trusted device or `sms N`); the password is used once and never stored |
 | `homecloud icloud status` | Check that the saved iCloud session still works |
 | `homecloud drive ls [--folder ID]` | List an iCloud Drive folder (read only) |

@@ -14,10 +14,17 @@ import (
 	"unicode/utf16"
 )
 
-// On Windows tasks are Task Scheduler tasks started at the user's logon (a
-// job's trigger repeats every Task.Every), registered through the documented
-// `schtasks /Create /XML` interface using the Task Scheduler schema
+// On Windows tasks are Task Scheduler tasks started at the user's logon and
+// again at every repetition of that trigger (a job every Task.Every, the agent
+// every agentRestart), registered through the documented `schtasks /Create
+// /XML` interface using the Task Scheduler schema
 // (http://schemas.microsoft.com/windows/2004/02/mit/task).
+
+// agentRestart is how soon an agent that ended is started again. The schema's
+// RestartOnFailure does not do it: Task Scheduler counts a program that ran
+// and exited with an error as a completed task, and restarts only one it
+// could not start. While the agent runs, IgnoreNew skips the repetition.
+const agentRestart = 5 * time.Minute
 
 // TaskOutputKept reports whether what a task's program writes to its standard
 // output is kept. Task Scheduler gives it none, and the CLI starts detached
@@ -72,17 +79,13 @@ type taskXML struct {
 		StopIfGoingOnBatteries     bool   `xml:"StopIfGoingOnBatteries"`
 		ExecutionTimeLimit         string `xml:"ExecutionTimeLimit"`
 		MultipleInstancesPolicy    string `xml:"MultipleInstancesPolicy"`
-		RestartOnFailure           *struct {
-			Interval string `xml:"Interval"`
-			Count    int    `xml:"Count"`
-		} `xml:"RestartOnFailure,omitempty"`
 	} `xml:"Settings"`
 	Triggers struct {
 		// triggerBaseType's Repetition precedes logonTriggerType's UserId.
 		LogonTrigger struct {
-			Repetition *struct {
+			Repetition struct {
 				Interval string `xml:"Interval"`
-			} `xml:"Repetition,omitempty"`
+			} `xml:"Repetition"`
 			UserID string `xml:"UserId"`
 		} `xml:"LogonTrigger"`
 	} `xml:"Triggers"`
@@ -114,18 +117,12 @@ func renderTask(task Task, userSID, userName string) ([]byte, error) {
 	// whole backup) may take hours; IgnoreNew skips repetitions meanwhile.
 	st.ExecutionTimeLimit = "PT0S"
 	st.MultipleInstancesPolicy = "IgnoreNew"
-	if task.Every == 0 {
-		st.RestartOnFailure = &struct {
-			Interval string `xml:"Interval"`
-			Count    int    `xml:"Count"`
-		}{Interval: "PT5M", Count: 3}
-	} else {
-		// A job that fails runs again at its next repetition. No Duration:
-		// the repetition goes on until logoff.
-		t.Triggers.LogonTrigger.Repetition = &struct {
-			Interval string `xml:"Interval"`
-		}{Interval: fmt.Sprintf("PT%dM", task.Every/time.Minute)}
+	every := task.Every
+	if every == 0 {
+		every = agentRestart
 	}
+	// No Duration: the repetition goes on until logoff.
+	t.Triggers.LogonTrigger.Repetition.Interval = fmt.Sprintf("PT%dM", every/time.Minute)
 	t.Triggers.LogonTrigger.UserID = userName
 	t.Actions.Context = "Author"
 	t.Actions.Exec.Command, t.Actions.Exec.WorkingDirectory = task.Executable, task.WorkingDir

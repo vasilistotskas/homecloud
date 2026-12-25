@@ -7,11 +7,21 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
-// The test binary doubles as a fake external tool: when HOMECLOUD_FAKE_TOOL_OUTPUT
-// is set it prints that value and exits, standing in for kei/ffprobe.
+// The test binary doubles as a fake external tool, standing in for kei/ffprobe:
+// when HOMECLOUD_FAKE_TOOL_OUTPUT is set it prints that value and exits, and
+// when HOMECLOUD_FAKE_TOOL_HANG is set it answers nothing for that long.
 func TestMain(m *testing.M) {
+	if hang, ok := os.LookupEnv("HOMECLOUD_FAKE_TOOL_HANG"); ok {
+		d, err := time.ParseDuration(hang)
+		if err != nil {
+			panic(err)
+		}
+		time.Sleep(d)
+		os.Exit(0)
+	}
 	if out, ok := os.LookupEnv("HOMECLOUD_FAKE_TOOL_OUTPUT"); ok {
 		fmt.Print(out)
 		os.Exit(0)
@@ -52,6 +62,18 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("want error containing %q, got %v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+// A program ended for taking too long exits like a failed one; the error says
+// it was the time.
+func TestVersionTimeout(t *testing.T) {
+	p := fakePin(t, "", "1.2.3")
+	t.Setenv("HOMECLOUD_FAKE_TOOL_HANG", "1m")
+	_, err := p.version(context.Background(), 200*time.Millisecond)
+	want := "fake: " + p.Binary + " gave no version within 200ms: context deadline exceeded"
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %s", err, want)
 	}
 }
 

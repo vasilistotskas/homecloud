@@ -3,6 +3,7 @@ package tool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"time"
@@ -24,15 +25,27 @@ type Pin struct {
 	Want string
 }
 
-const versionTimeout = 15 * time.Second
+// versionTimeout is long because the agent asks for versions as it starts at
+// logon: right after a boot, with the disk busy and the antivirus reading
+// each large program before its first run, one took over 15 s to answer.
+const versionTimeout = 2 * time.Minute
 
 // Version runs the binary and returns the version it reports.
 func (p Pin) Version(ctx context.Context) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
+	return p.version(ctx, versionTimeout)
+}
+
+func (p Pin) version(ctx context.Context, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	out, err := platform.Command(ctx, p.Binary, p.Args...).CombinedOutput()
 	if err != nil {
+		// A program ended for taking too long reports only how it was ended
+		// ("exit status 1" on Windows).
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf("%s: %s gave no version within %s: %w", p.Name, p.Binary, timeout, ctx.Err())
+		}
 		return "", fmt.Errorf("%s: run %s: %w", p.Name, p.Binary, err)
 	}
 	m := p.Pattern.FindSubmatch(out)

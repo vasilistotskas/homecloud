@@ -143,7 +143,7 @@ Rollout (each stage enabled explicitly by the owner): report-only (2 weeks) → 
   | Drives under a path (drive health) | the volume (GUID name `\\?\Volume{…}\`) → `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS`: every disk of a spanned, striped or mirrored volume | `statx(STATX_MNT_ID)` → the mount's `major:minor` in `/proc/self/mountinfo` → `/sys/dev/block/<maj:min>` (btrfs reports an anonymous number: its source names a device, `/sys/fs/btrfs/<fsid>/devices` lists all); then down `slaves/` through device-mapper (LVM, dm-crypt) and md to the drives, a partition's drive being its parent; md arrays' state from `/sys/block/<md>/md`; each drive's node found under `/dev` by device number (so `/dev/disk/by-id/…` passed into a container works). No root needed |
   | Free space | `GetDiskFreeSpaceEx` | `statfs` `Bavail × Frsize` |
   | Single instance | `Local\` named mutex | `flock(LOCK_EX\|LOCK_NB)` on `$XDG_RUNTIME_DIR/homecloud/agent.lock` |
-  | Start at logon | Task Scheduler logon task (`schtasks /XML`) | systemd `--user` unit, `Type=notify`, `Restart=on-failure` (linger for headless hosts) |
+  | Start at logon | Task Scheduler logon task (`schtasks /XML`), repeated every 5 minutes while logged on so an agent that ended is started again (a running one is left alone; `RestartOnFailure` ignores a program that exits with an error) | systemd `--user` unit, `Type=notify`, `Restart=on-failure` (linger for headless hosts) |
   | Agent logs | size-rotated files in `%LOCALAPPDATA%\homecloud\logs` (`internal/logfile`), crash reports beside them (§8l) | stderr → journald with syslog priorities (or the container runtime) |
   | Windowless build | `-ldflags=-H=windowsgui` | n/a |
 

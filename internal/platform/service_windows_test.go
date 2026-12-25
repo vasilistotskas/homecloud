@@ -42,8 +42,9 @@ func TestRenderTask(t *testing.T) {
 		`<RunLevel>LeastPrivilege</RunLevel>`,
 		`<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>`,
 		`<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>`,
-		`<LogonTrigger>`,
-		`<UserId>HOST\me</UserId>`,
+		// Task Scheduler does not restart a program that exited with an
+		// error, so the trigger's repetition brings an ended agent back.
+		"<LogonTrigger>\n      <Repetition>\n        <Interval>PT5M</Interval>\n      </Repetition>\n      <UserId>HOST\\me</UserId>",
 		`<Actions Context="Author">`,
 		`<Command>C:\Users\me\AppData\Local\Programs\homecloud\homecloud-agent.exe</Command>`,
 		// Each argument is quoted the way Windows parses a command line.
@@ -79,9 +80,6 @@ func TestRenderPeriodicTask(t *testing.T) {
 	// Repetition (triggerBaseType) must come before UserId (logonTriggerType).
 	if !strings.Contains(xml, "<LogonTrigger>\n      <Repetition>\n        <Interval>PT60M</Interval>\n      </Repetition>\n      <UserId>HOST\\me</UserId>") {
 		t.Fatalf("periodic trigger:\n%s", xml)
-	}
-	if strings.Contains(xml, "RestartOnFailure") {
-		t.Fatalf("a job is not restarted; its next repetition runs it again:\n%s", xml)
 	}
 }
 
