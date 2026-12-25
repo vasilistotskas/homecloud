@@ -225,11 +225,12 @@ else.
   agent is stopped).
 - **No lock-in.** The archive is ordinary files in dated folders, with XMP sidecars,
   `manifest.csv` and `README.txt`. iPhone backup copies can be restored by copying them back.
-- **The operating system stays in one place.** OS-specific code lives only in `internal/platform`
-  (`*_windows.go`, `*_linux.go`); everything else is shared.
+- **The operating system stays in one place.** OS-specific code lives in `internal/platform`
+  (`*_windows.go`, `*_linux.go`), but for the agent's log destination, the smartctl sidecar (Linux
+  only) and which drive health source a system has; everything else is shared.
 - **Pinned, verified dependencies.** Tools and libraries are pinned and their versions checked
   (`homecloud doctor`). Third-party libraries are used only where no official one exists and
-  writing our own would be worse ([docs/design.md §9](docs/design.md#9-dependencies-verified-2026-10-07)).
+  writing our own would be worse ([docs/design.md §9](docs/design.md#9-dependencies)).
 
 ### Repository layout
 
@@ -238,14 +239,20 @@ else.
 | `cmd/homecloud`, `cmd/homecloud-agent` | The CLI and the agent (built windowless on Windows) |
 | `internal/app` | The agent: the cycle, maintenance jobs, live status |
 | `internal/ledger` | The SQLite ledger and its migrations |
+| `internal/archive`, `internal/doctor` | Recognising the archive by its marker; the environment checks |
 | `internal/kei`, `internal/verify` | Running kei; the verification tiers |
+| `internal/policy`, `internal/export` | What is safe to delete from iCloud; `manifest.csv` and the other exports |
+| `internal/restic` | Running restic for the off-site copy |
 | `internal/icloud`, `internal/drive` | homecloud's own iCloud sign-in and the iCloud Drive archive |
 | `internal/iphonebackup`, `internal/iphonecopy` | Judging iPhone backups; their verified copies and pushes |
 | `internal/health`, `internal/smartctl` | Drive and RAID health |
+| `internal/alert`, `internal/notify` | When the owner is told of a problem; sending it through ntfy |
+| `internal/thumbs`, `internal/media` | Thumbnails and previews; the signed links that serve them |
 | `internal/viewer` | The optional viewer: stacking each edit over its original in Immich |
 | `internal/files` | The Files page: the folders you name, resumable uploads (tus), downloads, the trash |
 | `internal/api`, `internal/web`, `internal/auth` | The Connect API, the HTTP server (Host, Origin, CORS checks), tokens and sign-in codes |
-| `internal/platform` | Everything specific to Windows or Linux |
+| `internal/platform` | What is specific to Windows or Linux |
+| `internal/tool`, `internal/parallel`, `internal/logging`, `internal/logfile` | Pinned external programs, bounded parallel work, logging and log rotation |
 | `proto/`, `gen/`, `ui/src/gen/` | The API contract and the code generated from it |
 | `ui/`, `desktop/` | The web app and the Tauri desktop shell |
 | `Dockerfile`, `deploy/` | The container image and the NAS compose setup |
@@ -544,8 +551,8 @@ and while the off-site copy is incomplete, damaged or older than `offsite.stale_
 The scrub re-checks
 `schedule.scrub_fraction` of the archive per run, so items join the list gradually after they are
 archived. homecloud deletes nothing: delete them in Apple's Photos app, which keeps them in
-Recently Deleted for 30 days. An item you already deleted in iCloud stays listed: kei records
-deletions in iCloud but does not report them in its manifest yet (homecloud #16, kei #708).
+Recently Deleted for 30 days. An item you already deleted in iCloud stays listed: the kei
+homecloud uses does not report deletions yet (newer ones do: homecloud #16, #30).
 
 **Restore the ledger** from a snapshot: stop the agent, delete `homecloud.db-wal` and
 `homecloud.db-shm` next to `<storage.root>\homecloud.db` if they exist, copy the newest
