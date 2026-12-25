@@ -288,7 +288,7 @@ func scrubDriveFile(root string, f ledger.DriveFile) error {
 // earlier scrub proved then no longer counts: the file is not known to be
 // readable now.
 func (a *Agent) scrubOne(ctx context.Context, t ledger.ScrubTarget) error {
-	err := verify.Content(t.LocalPath, t.SizeBytes, t.SHA256)
+	err := verify.Content(t.LocalPath.In(a.cfg.Storage.Root), t.SizeBytes, t.SHA256)
 	switch {
 	case err == nil:
 		return a.db.RecordScrub(ctx, t.Key, a.now())

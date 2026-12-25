@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // ArchiveTotals counts the downloaded renditions and their bytes.
@@ -30,10 +32,11 @@ type AssetDetail struct {
 
 // RenditionDetail is a rendition with its verification evidence.
 type RenditionDetail struct {
-	Version, Filename, LocalPath, MediaType string
-	SizeBytes                               int64
-	SHA256                                  string
-	RequiresStructure, RequiresProbe        bool
+	Version, Filename, MediaType     string
+	LocalPath                        archive.Path
+	SizeBytes                        int64
+	SHA256                           string
+	RequiresStructure, RequiresProbe bool
 	// Passed holds the time each tier passed; absent tiers have not passed.
 	Passed  map[Tier]time.Time
 	Failure *Failure

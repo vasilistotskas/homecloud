@@ -122,9 +122,9 @@ type Ledger interface {
 	Rendition(ctx context.Context, library, assetID, version string) (ledger.RenditionFile, error)
 }
 
-// Handler serves GET /media/{size}/{library}/{asset}/{version} to links whose
-// principal a still admits.
-func Handler(s *Signer, a *auth.Authenticator, db Ledger, renderer *thumbs.Renderer, log *slog.Logger) http.Handler {
+// Handler serves GET /media/{size}/{library}/{asset}/{version}, renderings of
+// the files of the archive at root, to links whose principal a still admits.
+func Handler(root string, s *Signer, a *auth.Authenticator, db Ledger, renderer *thumbs.Renderer, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+Prefix+"{size}/{library}/{asset}/{version}", func(w http.ResponseWriter, r *http.Request) {
 		if !s.Admit(w, r, a, log) {
@@ -145,7 +145,7 @@ func Handler(s *Signer, a *auth.Authenticator, db Ledger, renderer *thumbs.Rende
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		path, err := renderer.Ensure(r.Context(), thumbs.Source{Path: f.LocalPath, SHA256: f.SHA256}, size)
+		path, err := renderer.Ensure(r.Context(), thumbs.Source{Path: f.LocalPath.In(root), SHA256: f.SHA256}, size)
 		if err != nil { // the renderer logs it
 			http.Error(w, "could not render this file", http.StatusUnprocessableEntity)
 			return

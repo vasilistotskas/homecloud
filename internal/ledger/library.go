@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // AssetKind classifies an asset for browsing.
@@ -23,8 +25,8 @@ const (
 type LibraryFilter struct {
 	// Kind restricts the view to one kind; empty means all kinds.
 	Kind AssetKind
-	// HiddenDir is the directory (with trailing separator) that holds hidden
-	// assets; Hidden selects the assets inside it instead of those outside.
+	// HiddenDir is the archive's directory (as archive.Path, with a trailing
+	// '/') that holds hidden assets; Hidden selects the assets inside it instead of those outside.
 	HiddenDir string
 	Hidden    bool
 	// Taken restricts the view to assets taken within one of these spans;
@@ -70,7 +72,8 @@ type LibraryAsset struct {
 
 // RenditionFile locates one rendition's file and content.
 type RenditionFile struct {
-	Version, LocalPath, SHA256, MediaType string
+	Version, SHA256, MediaType string
+	LocalPath                  archive.Path
 }
 
 // libraryView is the assets a LibraryFilter selects, with their kind, bound

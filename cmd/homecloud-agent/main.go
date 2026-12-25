@@ -259,7 +259,7 @@ func serveAPI(ctx context.Context, cfg *config.Config, cfgPath string, db *ledge
 			CLI:    filepath.Join(filepath.Dir(self), "homecloud"+platform.ExeSuffix),
 			Ledger: db, Agent: agent, Notifier: n, Auth: authn, Media: signer, Files: fileStore, Log: log, Now: time.Now,
 		}),
-		Media:     media.Handler(signer, authn, db, renderer, log),
+		Media:     media.Handler(cfg.Storage.Root, signer, authn, db, renderer, log),
 		Downloads: files.Downloads(fileStore, signer, authn, log),
 		Uploads:   uploads,
 		Auth:      authn,

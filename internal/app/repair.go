@@ -119,7 +119,7 @@ func refusal(rows map[ledger.Key]kei.ManifestRow, p ledger.RepairRendition) stri
 		return "kei no longer lists the file"
 	case r.Status == kei.StatusPolicyExcluded:
 		return "kei's settings exclude the file"
-	case r.Status == kei.StatusDownloaded && !ledger.DownloadedSince(rendition(r), *p.SetAsideAt):
+	case r.Status == kei.StatusDownloaded && !ledger.DownloadedSince(r.DownloadedAt, *p.SetAsideAt):
 		// kei reconcile leaves the records of the files it keeps as history
 		// (its protected legacy records) unchanged.
 		return "kei keeps its record of the file as downloaded"
@@ -133,10 +133,7 @@ func refusal(rows map[ledger.Key]kei.ManifestRow, p ledger.RepairRendition) stri
 // already moved by an earlier attempt that stopped before recording it is
 // found there.
 func (a *Agent) setAside(root *os.Root, p ledger.RepairRendition) (string, error) {
-	src, err := archivePath(a.cfg.Storage.Root, p.LocalPath)
-	if err != nil {
-		return "", err
-	}
+	src := p.LocalPath.OS()
 	inPhotos, err := filepath.Rel(kei.PhotosDir, src)
 	if err != nil || !filepath.IsLocal(inPhotos) {
 		return "", fmt.Errorf("%s is not in the archive's %s folder", p.LocalPath, kei.PhotosDir)
@@ -177,10 +174,7 @@ func (a *Agent) setAside(root *os.Root, p ledger.RepairRendition) (string, error
 // by an earlier attempt, which stopped before the repair was closed, is found
 // there. When both exist, neither is touched.
 func (a *Agent) restore(root *os.Root, p ledger.RepairRendition) error {
-	dest, err := archivePath(a.cfg.Storage.Root, p.LocalPath)
-	if err != nil {
-		return err
-	}
+	dest := p.LocalPath.OS()
 	kept := filepath.FromSlash(p.KeptAs)
 	destInfo, destErr := root.Lstat(dest)
 	_, keptErr := root.Lstat(kept)
@@ -209,13 +203,4 @@ func removeEmptyFolders(root *os.Root, dir string) {
 			return
 		}
 	}
-}
-
-// archivePath returns file, an absolute path, relative to the archive root.
-func archivePath(storageRoot, file string) (string, error) {
-	rel, err := filepath.Rel(storageRoot, file)
-	if err != nil || !filepath.IsLocal(rel) {
-		return "", fmt.Errorf("%s is not inside the archive %s", file, storageRoot)
-	}
-	return rel, nil
 }

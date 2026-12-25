@@ -30,7 +30,7 @@ func TestWrite(t *testing.T) {
 	created := time.Date(2024, 3, 14, 9, 30, 0, 0, time.FixedZone("EET", 2*3600))
 	db := fakeLedger{{
 		Library: "PrimarySync", AssetID: "A1", Version: "original", Filename: "IMG_1, \"quoted\".HEIC",
-		LocalPath: filepath.Join(root, "Photos", "2024", "03", "IMG_1.HEIC"), MediaType: "photo",
+		LocalPath: "Photos/2024/03/IMG_1.HEIC", MediaType: "photo",
 		SizeBytes: 1234, SHA256: "ab", State: ledger.StateVerified, CreatedAt: &created,
 	}}
 	n, err := Write(context.Background(), db, root)

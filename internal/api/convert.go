@@ -673,7 +673,8 @@ func failureToProto(version string, f ledger.Failure) *agentv3.Failure {
 	return &agentv3.Failure{Version: version, Tier: tiers[f.Tier], Reason: f.Reason}
 }
 
-func assetToProto(d ledger.AssetDetail) (*agentv3.Asset, error) {
+// assetToProto converts an asset of the archive at root.
+func assetToProto(root string, d ledger.AssetDetail) (*agentv3.Asset, error) {
 	state, err := lookup(assetStates, d.State, "asset state")
 	if err != nil {
 		return nil, err
@@ -697,7 +698,7 @@ func assetToProto(d ledger.AssetDetail) (*agentv3.Asset, error) {
 		pr := &agentv3.Rendition{
 			Version:       r.Version,
 			Filename:      r.Filename,
-			LocalPath:     r.LocalPath,
+			LocalPath:     r.LocalPath.In(root),
 			MediaType:     mt,
 			SizeBytes:     r.SizeBytes,
 			Sha256:        r.SHA256,

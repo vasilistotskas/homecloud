@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // Key identifies one rendition.
@@ -17,7 +19,7 @@ type Key struct {
 // PendingResource is a rendition that still lacks required verification.
 type PendingResource struct {
 	Key
-	LocalPath string
+	LocalPath archive.Path
 	MediaType string
 	SizeBytes uint64
 	SHA256    string
@@ -256,7 +258,8 @@ func parseFailure(s string) (Failure, error) {
 // QuarantinedRendition is a failing rendition of a quarantined asset.
 type QuarantinedRendition struct {
 	Key
-	Filename, LocalPath string
+	Filename  string
+	LocalPath archive.Path
 	// QuarantinedAt is when the asset entered quarantine.
 	QuarantinedAt time.Time
 	Failure       Failure

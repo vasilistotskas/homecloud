@@ -248,6 +248,11 @@ func newTestAgent(t *testing.T, manifest, syncExit string, clock *time.Time) (*A
 		},
 		Verify: config.Verify{Workers: 2},
 		Kei:    config.Kei{Binary: exe, Config: filepath.Join(t.TempDir(), "kei.toml"), CheckpointAlertCycles: 3, MaxDuration: config.Duration(time.Hour)},
+		// No ffmpeg in tests: previews fail and are logged, as they would without one.
+		FFmpeg: config.FFmpeg{
+			FFmpeg: filepath.Join(t.TempDir(), "no-ffmpeg"), FFprobe: filepath.Join(t.TempDir(), "no-ffprobe"),
+			Renderers: 2, RenderTimeout: config.Duration(time.Minute), ProbeTimeout: config.Duration(time.Minute),
+		},
 		Schedule: config.Schedule{
 			SyncInterval:  config.Duration(time.Hour),
 			ScrubInterval: config.Duration(168 * time.Hour),
@@ -264,8 +269,7 @@ func newTestAgent(t *testing.T, manifest, syncExit string, clock *time.Time) (*A
 		},
 	}
 	log := slog.New(slog.DiscardHandler)
-	// No ffmpeg in tests: previews fail and are logged, as they would without one.
-	renderer := thumbs.New(config.FFmpeg{FFmpeg: filepath.Join(t.TempDir(), "no-ffmpeg"), FFprobe: filepath.Join(t.TempDir(), "no-ffprobe"), Renderers: 2, RenderTimeout: config.Duration(time.Minute), ProbeTimeout: config.Duration(time.Minute)}, ThumbnailDir(cfg), log)
+	renderer := thumbs.New(cfg.FFmpeg, ThumbnailDir(cfg), log)
 	agent := NewAgent(cfg, db, log, n, io.Discard, renderer,
 		func() time.Time { return *clock })
 	// Tests have no configured volume; the archive counts as present.
@@ -540,6 +544,24 @@ func captureLogs(agent *Agent) *logLines {
 	lines := &logLines{}
 	agent.log = slog.New(logging.Handler(slog.NewJSONHandler(lines, nil)))
 	return lines
+}
+
+// The preview pass renders the file in this computer's archive, from the
+// ledger's archive-relative path.
+func TestPreviewsRenderTheArchivesFile(t *testing.T) {
+	clock := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
+	agent, _ := newTestAgent(t, fixture(t, false), "0", &clock)
+	lines := captureLogs(agent)
+	agent.renderer = thumbs.New(agent.cfg.FFmpeg, ThumbnailDir(agent.cfg), agent.log)
+	if err := agent.Cycle(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	// Tests have no ffmpeg: the failure names the file it was to render.
+	want := filepath.Join(kei.DownloadDir(agent.cfg.Storage.Root), "2022", "06", "IMG_0001_QUFBQTA.HEIC")
+	got := lines.with(t, "rendering failed; tried again later, logged again only after a success")
+	if len(got) != 1 || !strings.Contains(fmt.Sprint(got[0]["err"]), want) {
+		t.Fatalf("logged %v, want one failure naming %s", got, want)
+	}
 }
 
 // TestCycleLogsWhatKeiDid: one line says what kei's sync did, from its

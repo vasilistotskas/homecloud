@@ -413,7 +413,7 @@ func (a *Agent) offsiteSampleFiles(ctx context.Context) ([]offsiteFile, error) {
 		return nil, err
 	}
 	for _, p := range photos {
-		out = append(out, offsiteFile{target: ledger.OffsiteTarget{Key: p.Key}, path: p.LocalPath, sha256: p.SHA256})
+		out = append(out, offsiteFile{target: ledger.OffsiteTarget{Key: p.Key}, path: p.LocalPath.In(a.cfg.Storage.Root), sha256: p.SHA256})
 	}
 	driveFiles, err := a.db.OffsiteDriveFiles(ctx, n)
 	if err != nil {

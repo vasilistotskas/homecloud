@@ -152,6 +152,9 @@ func DownloadDir(root string) string {
 	return filepath.Join(root, PhotosDir)
 }
 
+// HiddenPrefix starts the archive path (archive.Path) of every photo hidden in iCloud.
+const HiddenPrefix = PhotosDir + "/" + HiddenDir + "/"
+
 // HiddenPath is the folder holding photos hidden in iCloud under root.
 func HiddenPath(root string) string {
 	return filepath.Join(DownloadDir(root), HiddenDir)

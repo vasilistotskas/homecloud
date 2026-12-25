@@ -46,13 +46,9 @@ func Write(ctx context.Context, db Ledger, root string) (int, error) {
 	}
 	rows := 0
 	err := db.EachManifestRow(ctx, func(m ledger.ManifestRow) error {
-		rel, err := filepath.Rel(root, m.LocalPath)
-		if err != nil {
-			return fmt.Errorf("path of %s/%s/%s: %w", m.Library, m.AssetID, m.Version, err)
-		}
 		rows++
 		if err := w.Write([]string{
-			m.Library, m.AssetID, m.Version, m.Filename, filepath.ToSlash(rel), m.MediaType,
+			m.Library, m.AssetID, m.Version, m.Filename, string(m.LocalPath), m.MediaType,
 			strconv.FormatInt(m.SizeBytes, 10), m.SHA256, string(m.State),
 			timestamp(m.CreatedAt), timestamp(m.AddedAt), timestamp(m.VerifiedAt),
 		}); err != nil {

@@ -22,9 +22,9 @@ func TestWriteSafeToDelete(t *testing.T) {
 		},
 		AddedAt: &added,
 		Renditions: []ledger.RenditionEvidence{
-			{Version: "adjusted", MediaType: "live_photo_image", SizeBytes: 300, LocalPath: filepath.Join(root, "Photos", "2024", "03", "IMG_E1.HEIC")},
-			{Version: "live", MediaType: "live_photo_video", SizeBytes: 200, LocalPath: filepath.Join(root, "Photos", "2024", "03", "IMG_1.MOV")},
-			{Version: "original", MediaType: "live_photo_image", SizeBytes: 100, LocalPath: filepath.Join(root, "Photos", "2024", "03", "IMG_1.HEIC")},
+			{Version: "adjusted", MediaType: "live_photo_image", SizeBytes: 300, LocalPath: "Photos/2024/03/IMG_E1.HEIC"},
+			{Version: "live", MediaType: "live_photo_video", SizeBytes: 200, LocalPath: "Photos/2024/03/IMG_1.MOV"},
+			{Version: "original", MediaType: "live_photo_image", SizeBytes: 100, LocalPath: "Photos/2024/03/IMG_1.HEIC"},
 		},
 	}
 	if err := WriteSafeToDelete(root, []ledger.ArchivedAsset{live}, true); err != nil {

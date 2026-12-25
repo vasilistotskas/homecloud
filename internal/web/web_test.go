@@ -28,6 +28,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/alert"
 	"github.com/vasilistotskas/homecloud/internal/api"
 	"github.com/vasilistotskas/homecloud/internal/app"
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/auth"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/files"
@@ -179,7 +180,7 @@ func setupWith(t *testing.T, publicOrigin string, opts ...func(*fakeAgent)) *env
 			"index.html":        {Data: []byte(`<div id="root"></div>`)},
 			"assets/index-1.js": {Data: []byte("console.log(1)")},
 		},
-		Media:     media.Handler(signer, authn, db, renderer, discard),
+		Media:     media.Handler(cfg.Storage.Root, signer, authn, db, renderer, discard),
 		Downloads: files.Downloads(fileStore, signer, authn, discard),
 		Uploads:   uploads,
 		Auth:      authn,
@@ -214,7 +215,7 @@ func seed(t *testing.T, db *ledger.DB, assetID string, quarantine bool) {
 	ctx := context.Background()
 	r := ledger.Rendition{
 		Library: "PrimarySync", AssetID: assetID, Version: "original", Filename: assetID + ".MOV",
-		Downloaded: true, LocalPath: "/archive/" + assetID + ".MOV", SizeBytes: 10,
+		Downloaded: true, LocalPath: archive.Path("Photos/" + assetID + ".MOV"), SizeBytes: 10,
 		SHA256: strings.Repeat("a", 64), MediaType: "video", RequiresStructure: true, RequiresProbe: true,
 		CreatedAt: t0, SeenAt: t0,
 	}
@@ -621,7 +622,8 @@ func TestQuarantineActions(t *testing.T) {
 	}
 	asset, err := e.client.GetAsset(ctx, &agentv3.GetAssetRequest{Library: "PrimarySync", AssetId: "Q"})
 	if err != nil || asset.GetAsset().GetRenditions()[0].GetFailure().GetReason() != "no moov box" ||
-		len(asset.GetAsset().GetRenditions()[0].GetRequiredTiers()) != 3 {
+		len(asset.GetAsset().GetRenditions()[0].GetRequiredTiers()) != 3 ||
+		asset.GetAsset().GetRenditions()[0].GetLocalPath() != filepath.Join(e.root, "Photos", "Q.MOV") {
 		t.Fatalf("GetAsset = %v, %v", asset, err)
 	}
 	if _, missErr := e.client.GetAsset(ctx, &agentv3.GetAssetRequest{Library: "PrimarySync", AssetId: "nope"}); code(missErr) != connect.CodeNotFound {
@@ -1070,7 +1072,7 @@ func seedArchived(t *testing.T, db *ledger.DB, assetID string, taken, added time
 	ctx := context.Background()
 	r := ledger.Rendition{
 		Library: "PrimarySync", AssetID: assetID, Version: "original", Filename: assetID + ".HEIC",
-		Downloaded: true, LocalPath: "/archive/Photos/" + assetID + ".HEIC", SizeBytes: 10,
+		Downloaded: true, LocalPath: archive.Path("Photos/" + assetID + ".HEIC"), SizeBytes: 10,
 		SHA256: strings.Repeat("a", 64), MediaType: "photo", CreatedAt: taken, AddedAt: &added, SeenAt: t0,
 	}
 	if _, err := db.Ingest(ctx, []ledger.Rendition{r}, t0); err != nil {
@@ -1138,7 +1140,7 @@ func TestSafeToDelete(t *testing.T) {
 		t.Fatalf("first page = %v, %v", first, err)
 	}
 	item := first.GetItems()[0]
-	if item.GetItem().GetAsset().GetAssetId() != "A" || item.GetSizeBytes() != 10 || item.GetPath() != "/archive/Photos/A.HEIC" ||
+	if item.GetItem().GetAsset().GetAssetId() != "A" || item.GetSizeBytes() != 10 || item.GetPath() != filepath.Join(e.root, "Photos", "A.HEIC") ||
 		!item.GetAddedAt().AsTime().Equal(old) || !strings.HasPrefix(item.GetItem().GetThumbnailUrl(), "/media/thumb/PrimarySync/A/original?") {
 		t.Fatalf("first item = %v", item)
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/verify"
 )
 
@@ -51,7 +52,7 @@ func TestMigration0002MatchesRequiredTiers(t *testing.T) {
 	for i, c := range cases {
 		r := rendition("M"+string(rune('a'+i)), "original", c.media, true)
 		r.Filename = c.filename
-		r.LocalPath += c.filename
+		r.LocalPath += archive.Path(c.filename)
 		ingest(t, db, r)
 	}
 	if _, err := db.w.ExecContext(ctx, `UPDATE resources SET requires_structure = 0, requires_probe = 0`); err != nil {

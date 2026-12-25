@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // AssetState is the lifecycle state of an asset in the ledger.
@@ -34,7 +36,7 @@ type Rendition struct {
 	Downloaded bool
 	// LocalPath, SizeBytes, SHA256 and DownloadedAt (when the downloader last
 	// wrote the file) are meaningful only when Downloaded.
-	LocalPath    string
+	LocalPath    archive.Path
 	SizeBytes    uint64
 	SHA256       string
 	DownloadedAt *time.Time
@@ -167,9 +169,6 @@ func upsertAsset(ctx context.Context, tx *sql.Tx, group []Rendition, ts string) 
 	return nil
 }
 
-// upsertResource inserts or updates a downloaded rendition. It reports whether
-// the row is new and whether an existing row's size or hash changed (which
-// clears its verification evidence).
 // upsertResult says how an upsert changed a rendition.
 type upsertResult struct {
 	created bool
@@ -177,7 +176,7 @@ type upsertResult struct {
 	changed bool
 	// movedFrom is the previous local path when the downloader moved the file;
 	// the file at the new path has not been verified by homecloud.
-	movedFrom string
+	movedFrom archive.Path
 }
 
 // clearEvidence forgets what was proven of r's file, if it was ever archived:
@@ -195,8 +194,9 @@ func clearEvidence(ctx context.Context, tx *sql.Tx, r Rendition) error {
 
 // upsertResource records r. Any change of bytes or location, and a new
 // download of the same bytes, clears the rendition's verification evidence, so
-// every tier runs again on the file that is actually at local_path now. A recorded failure is kept: quarantine
-// lasts until an operator releases it, and the failure is what they review.
+// every tier runs again on the file that is actually at local_path now. A
+// recorded failure is kept: quarantine lasts until an operator releases it,
+// and the failure is what they review.
 func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertResult, err error) {
 	if r.SizeBytes > 1<<62 {
 		return res, fmt.Errorf("rendition %s/%s/%s: implausible size %d", r.Library, r.AssetID, r.Version, r.SizeBytes)
@@ -204,7 +204,8 @@ func upsertResource(ctx context.Context, tx *sql.Tx, r Rendition) (res upsertRes
 	size := int64(r.SizeBytes)
 
 	var oldSize int64
-	var oldSHA, oldPath string
+	var oldSHA string
+	var oldPath archive.Path
 	var oldDownloaded sql.NullString
 	downloaded := nullTime(r.DownloadedAt)
 	err = tx.QueryRowContext(ctx,

@@ -49,7 +49,7 @@ func TestEachArchivedAsset(t *testing.T) {
 	if p.Filename != "P_original.HEIC" || p.Display.Version != VersionAdjusted || p.SizeBytes() != 200 {
 		t.Errorf("photo = %+v display %+v", p.LibraryAsset, p.Display)
 	}
-	if o, ok := p.Original(); !ok || o.Version != VersionOriginal || o.LocalPath != `D:\Archive\Photos\P_original` {
+	if o, ok := p.Original(); !ok || o.Version != VersionOriginal || o.LocalPath != "Photos/P_original" {
 		t.Errorf("photo original = %+v, %v", o, ok)
 	}
 	orig := p.Renditions[slices.IndexFunc(p.Renditions, func(r RenditionEvidence) bool { return r.Version == VersionOriginal })]

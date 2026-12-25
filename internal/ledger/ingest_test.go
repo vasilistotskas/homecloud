@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/verify"
 )
 
@@ -25,7 +26,7 @@ func rendition(asset, version, media string, downloaded bool) Rendition {
 		CreatedAt: t0.Add(-72 * time.Hour), AddedAt: &added, SeenAt: t0,
 	}
 	if downloaded {
-		r.LocalPath = `D:\Archive\Photos\` + asset + "_" + version
+		r.LocalPath = archive.Path("Photos/" + asset + "_" + version)
 		r.SizeBytes = 100
 		r.SHA256 = strings.Repeat("a", 64)
 	}

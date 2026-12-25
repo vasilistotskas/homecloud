@@ -490,8 +490,7 @@ func (a *Agent) updateViewer(ctx context.Context, filesChanged bool) {
 		a.log.ErrorContext(ctx, "viewer not updated: its API key cannot be read", "err", err)
 		return
 	}
-	hiddenDir := kei.HiddenPath(a.cfg.Storage.Root) + string(filepath.Separator)
-	pairs, err := a.db.EditPairs(ctx, hiddenDir)
+	pairs, err := a.db.EditPairs(ctx, kei.HiddenPrefix)
 	if err != nil {
 		a.log.ErrorContext(ctx, "viewer not updated: the edits could not be read", "err", err)
 		return
@@ -502,7 +501,7 @@ func (a *Agent) updateViewer(ctx context.Context, filesChanged bool) {
 			a.log.WarnContext(ctx, "viewer not asked to scan the new files", "err", scanErr)
 		}
 	}
-	res, err := viewer.StackEdits(ctx, client, pairs, kei.DownloadDir(a.cfg.Storage.Root), a.cfg.Viewer.PhotosPath)
+	res, err := viewer.StackEdits(ctx, client, pairs, a.cfg.Viewer.PhotosPath)
 	if err != nil {
 		a.log.WarnContext(ctx, "viewer not updated", "err", err, "stacked_now", res.Created)
 		return
@@ -803,12 +802,11 @@ func ThumbnailDir(cfg *config.Config) string {
 // logged and retried next cycle, never failing the cycle.
 func (a *Agent) preparePreviews(ctx context.Context) {
 	a.setPhase(PhasePreparingPreviews)
-	hiddenDir := kei.HiddenPath(a.cfg.Storage.Root) + string(filepath.Separator)
 	rendered, failed := 0, 0
 	for _, hidden := range []bool{false, true} {
 		var after *ledger.LibraryCursor
 		for {
-			page, err := a.db.LibraryPage(ctx, ledger.LibraryQuery{LibraryFilter: ledger.LibraryFilter{HiddenDir: hiddenDir, Hidden: hidden}, After: after, Limit: previewPage})
+			page, err := a.db.LibraryPage(ctx, ledger.LibraryQuery{LibraryFilter: ledger.LibraryFilter{HiddenDir: kei.HiddenPrefix, Hidden: hidden}, After: after, Limit: previewPage})
 			if err != nil {
 				a.log.ErrorContext(ctx, "previews not prepared: the library could not be read", "err", err)
 				return
@@ -822,7 +820,7 @@ func (a *Agent) preparePreviews(ctx context.Context) {
 					continue
 				}
 				// The renderer logs a failure, once until the file renders.
-				if _, err := a.renderer.Ensure(ctx, thumbs.Source{Path: asset.Display.LocalPath, SHA256: asset.Display.SHA256}, thumbs.Thumb); err != nil {
+				if _, err := a.renderer.Ensure(ctx, thumbs.Source{Path: asset.Display.LocalPath.In(a.cfg.Storage.Root), SHA256: asset.Display.SHA256}, thumbs.Thumb); err != nil {
 					if ctx.Err() != nil {
 						return
 					}

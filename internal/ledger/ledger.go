@@ -33,7 +33,8 @@ type DB struct {
 	r *sql.DB // read-only pool
 }
 
-// Open opens (creating if needed) the ledger at file and applies pending migrations.
+// Open opens (creating if needed) the ledger at file, in the root of its
+// archive, and applies pending migrations.
 func Open(ctx context.Context, file string) (*DB, error) {
 	common := "_pragma=busy_timeout(10000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)"
 
@@ -44,7 +45,7 @@ func Open(ctx context.Context, file string) (*DB, error) {
 	w.SetMaxOpenConns(1)
 
 	db := &DB{w: w}
-	if migrateErr := db.migrate(ctx); migrateErr != nil {
+	if migrateErr := db.migrate(ctx, filepath.Dir(file)); migrateErr != nil {
 		return nil, errors.Join(migrateErr, w.Close())
 	}
 
@@ -145,7 +146,7 @@ func loadMigrations() ([]migration, error) {
 	return ms, nil
 }
 
-func (db *DB) migrate(ctx context.Context) error {
+func (db *DB) migrate(ctx context.Context, archiveRoot string) error {
 	ms, err := loadMigrations()
 	if err != nil {
 		return err
@@ -157,15 +158,17 @@ func (db *DB) migrate(ctx context.Context) error {
 	if current > len(ms) {
 		return fmt.Errorf("ledger schema version %d is newer than this binary supports (%d)", current, len(ms))
 	}
+	// Every migration may use :archive_root; a drive's root has its separator already.
+	root := strings.TrimSuffix(archiveRoot, string(filepath.Separator)) + string(filepath.Separator)
 	for _, m := range ms[current:] {
-		if err := db.apply(ctx, m); err != nil {
+		if err := db.apply(ctx, m, sql.Named("archive_root", root)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (db *DB) apply(ctx context.Context, m migration) (err error) {
+func (db *DB) apply(ctx context.Context, m migration, args ...any) (err error) {
 	tx, err := db.w.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("migration %s: begin: %w", m.name, err)
@@ -175,7 +178,7 @@ func (db *DB) apply(ctx context.Context, m migration) (err error) {
 			err = errors.Join(err, tx.Rollback())
 		}
 	}()
-	if _, err = tx.ExecContext(ctx, m.sql); err != nil {
+	if _, err = tx.ExecContext(ctx, m.sql, args...); err != nil {
 		return fmt.Errorf("migration %s: %w", m.name, err)
 	}
 	// PRAGMA does not accept bound parameters; the version is an int we control.

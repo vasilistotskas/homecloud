@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +28,7 @@ func (fakeLedger) Rendition(_ context.Context, library, assetID, version string)
 	if library != "PrimarySync" || assetID != "A/1" || version != "original" {
 		return ledger.RenditionFile{}, ledger.ErrNotFound
 	}
-	return ledger.RenditionFile{Version: version, LocalPath: "unused", SHA256: sha, MediaType: "photo"}, nil
+	return ledger.RenditionFile{Version: version, LocalPath: "Photos/A.HEIC", SHA256: sha, MediaType: "photo"}, nil
 }
 
 // noDevices is an auth.Devices with no paired device.
@@ -59,7 +61,7 @@ func setup(t *testing.T, clock *time.Time) (*Signer, *auth.Authenticator, http.H
 	if err := os.WriteFile(cached, []byte("RIFF....WEBP"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return s, a, Handler(s, a, fakeLedger{}, r, slog.New(slog.DiscardHandler))
+	return s, a, Handler(t.TempDir(), s, a, fakeLedger{}, r, slog.New(slog.DiscardHandler))
 }
 
 func get(h http.Handler, target string) *httptest.ResponseRecorder {
@@ -78,6 +80,26 @@ func agent(t *testing.T, a *auth.Authenticator) auth.Principal {
 		t.Fatalf("agent principal = %+v, %v", p, err)
 	}
 	return p
+}
+
+// The ledger's path is relative to the archive; what is rendered is the file
+// in the archive the handler serves.
+func TestRendersTheArchivesFile(t *testing.T) {
+	clock := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	s, a, _ := setup(t, &clock)
+	root := t.TempDir()
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	missing := filepath.Join(t.TempDir(), "no-ffmpeg")
+	r := thumbs.New(config.FFmpeg{FFmpeg: missing, FFprobe: missing, Renderers: 1, RenderTimeout: config.Duration(time.Minute), ProbeTimeout: config.Duration(time.Minute)}, t.TempDir(), log)
+	h := Handler(root, s, a, fakeLedger{}, r, log)
+	// Without the file the rendering fails, and says which file it wanted.
+	if rec := get(h, s.URL(agent(t, a), thumbs.Preview, "PrimarySync", "A/1", "original")); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status %d, want 422", rec.Code)
+	}
+	if want := strings.Trim(strconv.Quote(filepath.Join(root, "Photos", "A.HEIC")), `"`); !strings.Contains(logged.String(), want) {
+		t.Fatalf("logged %q, want %s named", logged.String(), want)
+	}
 }
 
 func TestSignedURL(t *testing.T) {

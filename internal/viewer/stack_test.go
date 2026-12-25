@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
 )
@@ -151,8 +151,7 @@ func testClient(t *testing.T, f *fakeImmich, key Key) *Client {
 }
 
 func TestStackEdits(t *testing.T) {
-	photos := filepath.Join(t.TempDir(), "Photos")
-	local := func(rel string) string { return filepath.Join(photos, filepath.FromSlash(rel)) }
+	local := func(rel string) archive.Path { return archive.Path("Photos/" + rel) }
 	pairs := []ledger.EditPair{
 		{Edit: local("2024/01/A_edited.HEIC"), Original: local("2024/01/A.HEIC")}, // not stacked yet
 		{Edit: local("2024/01/B_edited.HEIC"), Original: local("2024/01/B.HEIC")}, // stacked, edit on top
@@ -170,7 +169,7 @@ func TestStackEdits(t *testing.T) {
 	c := testClient(t, f, testKey)
 	ctx := context.Background()
 
-	res, err := StackEdits(ctx, c, pairs, photos, "/mnt/archive/Photos")
+	res, err := StackEdits(ctx, c, pairs, "/mnt/archive/Photos")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +185,7 @@ func TestStackEdits(t *testing.T) {
 
 	// The edit is scanned later; everything else is left as it is.
 	f.paths = append(f.paths, "/mnt/archive/Photos/2024/01/D_edited.HEIC")
-	res, err = StackEdits(ctx, c, pairs, photos, "/mnt/archive/Photos")
+	res, err = StackEdits(ctx, c, pairs, "/mnt/archive/Photos")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,17 +198,16 @@ func TestStackEdits(t *testing.T) {
 }
 
 func TestStackEditsRejectsAFileOutsidePhotos(t *testing.T) {
-	photos := filepath.Join(t.TempDir(), "Photos")
 	c := testClient(t, newFakeImmich(t), testKey)
-	pairs := []ledger.EditPair{{Edit: filepath.Join(filepath.Dir(photos), "Drive", "x.HEIC"), Original: filepath.Join(photos, "x.HEIC")}}
-	if _, err := StackEdits(context.Background(), c, pairs, photos, "/mnt/archive/Photos"); err == nil || !strings.Contains(err.Error(), "is not in") {
+	pairs := []ledger.EditPair{{Edit: "Drive/x.HEIC", Original: "Photos/x.HEIC"}}
+	if _, err := StackEdits(context.Background(), c, pairs, "/mnt/archive/Photos"); err == nil || !strings.Contains(err.Error(), "is not in") {
 		t.Fatalf("err = %v, want the file named as outside Photos", err)
 	}
 }
 
 func TestStackEditsReportsImmichErrors(t *testing.T) {
 	c := testClient(t, newFakeImmich(t), "wrongkey")
-	_, err := StackEdits(context.Background(), c, nil, t.TempDir(), "/mnt/archive/Photos")
+	_, err := StackEdits(context.Background(), c, nil, "/mnt/archive/Photos")
 	if err == nil || !strings.Contains(err.Error(), "HTTP 401") || !strings.Contains(err.Error(), "Invalid API key") {
 		t.Fatalf("err = %v, want Immich's status and message", err)
 	}

@@ -33,12 +33,12 @@ func TestMismatchNotRecordedIsNoQuarantine(t *testing.T) {
 	}
 	p := ledger.PendingResource{
 		Key:          ledger.Key{Library: "PrimarySync", AssetID: "A1", Version: "original"},
-		LocalPath:    photo,
+		LocalPath:    "IMG_0001.HEIC",
 		SizeBytes:    uint64(len("content")),
 		SHA256:       strings.Repeat("0", 64),
 		NeedsContent: true,
 	}
-	err = verifyOne(ctx, &config.Config{}, db, p, time.Now)
+	err = verifyOne(ctx, &config.Config{Storage: config.Storage{Root: dir}}, db, p, time.Now)
 	if err == nil || errors.Is(err, verify.ErrMismatch) {
 		t.Fatalf("unrecorded mismatch: %v", err)
 	}

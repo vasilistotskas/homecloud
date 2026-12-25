@@ -6,13 +6,15 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // ScrubTarget is a verified rendition whose file is re-hashed against the
 // checksum recorded when it was downloaded.
 type ScrubTarget struct {
 	Key
-	LocalPath string
+	LocalPath archive.Path
 	SizeBytes uint64
 	SHA256    string
 }

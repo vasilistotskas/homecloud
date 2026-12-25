@@ -37,13 +37,9 @@ func WriteSafeToDelete(root string, items []ledger.ArchivedAsset, offsite bool) 
 		if !ok {
 			return fmt.Errorf("safe-to-delete %s/%s: no original on disk", a.Library, a.AssetID)
 		}
-		rel, err := filepath.Rel(root, original.LocalPath)
-		if err != nil {
-			return fmt.Errorf("path of %s/%s: %w", a.Library, a.AssetID, err)
-		}
 		if err := w.Write([]string{
 			timestamp(a.CreatedAt), timestamp(a.AddedAt), a.Filename, string(a.Kind),
-			strconv.FormatInt(a.SizeBytes(), 10), filepath.ToSlash(rel), a.Library, a.AssetID, held,
+			strconv.FormatInt(a.SizeBytes(), 10), string(original.LocalPath), a.Library, a.AssetID, held,
 		}); err != nil {
 			return fmt.Errorf("write safe-to-delete row: %w", err)
 		}

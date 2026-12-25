@@ -239,7 +239,7 @@ else.
 | `cmd/homecloud`, `cmd/homecloud-agent` | The CLI and the agent (built windowless on Windows) |
 | `internal/app` | The agent: the cycle, maintenance jobs, live status |
 | `internal/ledger` | The SQLite ledger and its migrations |
-| `internal/archive`, `internal/doctor` | Recognising the archive by its marker; the environment checks |
+| `internal/archive`, `internal/doctor` | Recognising the archive by its marker, and its files by paths that move with it; the environment checks |
 | `internal/kei`, `internal/verify` | Running kei; the verification tiers |
 | `internal/policy`, `internal/export` | What is safe to delete from iCloud; `manifest.csv` and the other exports |
 | `internal/restic` | Running restic for the off-site copy |

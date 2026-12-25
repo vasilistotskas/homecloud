@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // ManifestRow is one downloaded rendition, as exported to manifest.csv.
 type ManifestRow struct {
 	Library, AssetID, Version string
-	Filename, LocalPath       string
+	Filename                  string
+	LocalPath                 archive.Path
 	MediaType                 string
 	SizeBytes                 int64
 	SHA256                    string

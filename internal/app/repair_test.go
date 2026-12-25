@@ -205,7 +205,7 @@ func TestSetAsideFindsAFileMovedBeforeAStop(t *testing.T) {
 
 	// A file outside the Photos folder is never moved.
 	outside := repairs[0]
-	outside.LocalPath = filepath.Join(root, kei.PhotosDir+"-other", "x.heic")
+	outside.LocalPath = kei.PhotosDir + "-other/x.heic"
 	if _, err := agent.setAside(archive, outside); err == nil {
 		t.Fatal("set aside a file outside the Photos folder")
 	}

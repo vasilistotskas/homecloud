@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // A repair downloads the failing renditions of a quarantined asset again:
@@ -92,7 +94,7 @@ func repairVersions(ctx context.Context, tx *sql.Tx, library, assetID string) (o
 type RepairRendition struct {
 	Key
 	// LocalPath is where the downloader keeps the rendition.
-	LocalPath string
+	LocalPath archive.Path
 	Repair
 }
 
@@ -184,7 +186,7 @@ func completeRepair(ctx context.Context, tx *sql.Tx, library, assetID string, gr
 	}
 	versions := make([]string, 0, len(pending))
 	for version, setAside := range pending {
-		if setAside == nil || !DownloadedSince(byVersion[version], *setAside) {
+		if setAside == nil || !byVersion[version].Downloaded || !DownloadedSince(byVersion[version].DownloadedAt, *setAside) {
 			return false, nil
 		}
 		versions = append(versions, version)
@@ -237,9 +239,9 @@ func pendingRepair(ctx context.Context, tx *sql.Tx, library, assetID string) (ou
 	return out, nil
 }
 
-// DownloadedSince reports whether r was downloaded at or after setAside. The
-// downloader records whole seconds, so setAside is truncated to the second;
+// DownloadedSince reports whether a file the downloader last wrote at
+// downloadedAt was written at or after setAside. The downloader records whole seconds, so setAside is truncated to the second;
 // the earlier download it replaces is from before the file was quarantined.
-func DownloadedSince(r Rendition, setAside time.Time) bool {
-	return r.Downloaded && r.DownloadedAt != nil && !r.DownloadedAt.Before(setAside.Truncate(time.Second))
+func DownloadedSince(downloadedAt *time.Time, setAside time.Time) bool {
+	return downloadedAt != nil && !downloadedAt.Before(setAside.Truncate(time.Second))
 }

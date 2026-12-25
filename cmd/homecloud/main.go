@@ -270,7 +270,7 @@ func runQuarantineList(ctx context.Context, c *call) (err error) {
 		return printf(c, "no quarantined assets\n")
 	}
 	for _, q := range items {
-		if err := printf(c, "%s  %s  %s\n    %s\n    %s\n%s", q.Library, q.AssetID, q.Version, q.LocalPath, q.Failure,
+		if err := printf(c, "%s  %s  %s\n    %s\n    %s\n%s", q.Library, q.AssetID, q.Version, q.LocalPath.In(cfg.Storage.Root), q.Failure,
 			repairLine(q.Repair)); err != nil {
 			return err
 		}

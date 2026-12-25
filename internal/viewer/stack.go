@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
+	"github.com/vasilistotskas/homecloud/internal/kei"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
 )
 
@@ -23,11 +25,10 @@ type Result struct {
 }
 
 // StackEdits stacks each pair's edit over its original in Immich, unless they
-// already share a stack with the edit on top. photosDir is the archive's
-// Photos folder on this computer and photosPath where Immich sees it.
-// Repeating it changes nothing; a pair Immich has not scanned yet is stacked
-// by a later call.
-func StackEdits(ctx context.Context, c *Client, pairs []ledger.EditPair, photosDir, photosPath string) (Result, error) {
+// already share a stack with the edit on top. photosPath is where Immich sees
+// the archive's Photos folder. Repeating it changes nothing; a pair Immich has
+// not scanned yet is stacked by a later call.
+func StackEdits(ctx context.Context, c *Client, pairs []ledger.EditPair, photosPath string) (Result, error) {
 	res := Result{Pairs: len(pairs)}
 	ids, err := c.assetIDs(ctx)
 	if err != nil {
@@ -45,11 +46,11 @@ func StackEdits(ctx context.Context, c *Client, pairs []ledger.EditPair, photosD
 		}
 	}
 	for _, p := range pairs {
-		edit, err := viewerPath(p.Edit, photosDir, photosPath)
+		edit, err := viewerPath(p.Edit, photosPath)
 		if err != nil {
 			return res, err
 		}
-		original, err := viewerPath(p.Original, photosDir, photosPath)
+		original, err := viewerPath(p.Original, photosPath)
 		if err != nil {
 			return res, err
 		}
@@ -70,12 +71,11 @@ func StackEdits(ctx context.Context, c *Client, pairs []ledger.EditPair, photosD
 	return res, nil
 }
 
-// viewerPath is where Immich sees the archive file local: its path under
-// photosDir, below photosPath.
-func viewerPath(local, photosDir, photosPath string) (string, error) {
-	rel, err := filepath.Rel(photosDir, local)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return "", fmt.Errorf("%s is not in %s", local, photosDir)
+// viewerPath is where Immich sees the archive file p, one of Photos.
+func viewerPath(p archive.Path, photosPath string) (string, error) {
+	rel, ok := strings.CutPrefix(string(p), kei.PhotosDir+"/")
+	if !ok || !filepath.IsLocal(filepath.FromSlash(rel)) {
+		return "", fmt.Errorf("%s is not in the archive's %s folder", p, kei.PhotosDir)
 	}
-	return path.Join(photosPath, filepath.ToSlash(rel)), nil
+	return path.Join(photosPath, rel), nil
 }

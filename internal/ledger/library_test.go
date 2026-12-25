@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const hiddenDir = `D:\Archive\Photos\Hidden\`
+const hiddenDir = "Photos/Hidden/"
 
 func at(r Rendition, offset time.Duration) Rendition {
 	r.CreatedAt = t0.Add(offset)
@@ -18,7 +18,7 @@ func at(r Rendition, offset time.Duration) Rendition {
 func seedLibrary(t *testing.T, db *DB) {
 	t.Helper()
 	hidden := rendition("H", "original", "photo", true)
-	hidden.LocalPath = hiddenDir + `2024\01\H.HEIC`
+	hidden.LocalPath = hiddenDir + "2024/01/H.HEIC"
 	ingest(t, db,
 		at(rendition("P", "original", "photo", true), time.Hour),
 		at(rendition("V", "original", "video", true), 2*time.Hour),

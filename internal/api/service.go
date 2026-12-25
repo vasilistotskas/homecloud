@@ -101,7 +101,6 @@ type Service struct {
 	media        *media.Signer
 	files        *files.Service
 	log          *slog.Logger
-	hiddenDir    string
 	now          func() time.Time
 }
 
@@ -132,7 +131,6 @@ func New(d Deps) *Service {
 	return &Service{
 		cfg: d.Config, configPath: d.ConfigPath, cli: d.CLI, agentVersion: d.AgentVersion,
 		db: d.Ledger, agent: d.Agent, notify: d.Notifier, auth: d.Auth, media: d.Media, files: d.Files, log: d.Log, now: d.Now,
-		hiddenDir: kei.HiddenPath(d.Config.Storage.Root) + string(filepath.Separator),
 	}
 }
 
@@ -544,7 +542,7 @@ func (s *Service) GetAsset(ctx context.Context, req *agentv3.GetAssetRequest) (*
 	if err != nil {
 		return nil, internal(err)
 	}
-	a, err := assetToProto(d)
+	a, err := assetToProto(s.cfg.Storage.Root, d)
 	if err != nil {
 		return nil, internal(err)
 	}
@@ -888,7 +886,7 @@ func (s *Service) libraryFilter(kind agentv3.AssetKind, hidden bool) (ledger.Lib
 	if err != nil {
 		return ledger.LibraryFilter{}, connect.NewError(connect.CodeInvalidArgument, err.Error()).WithCause(err)
 	}
-	return ledger.LibraryFilter{Kind: k, HiddenDir: s.hiddenDir, Hidden: hidden}, nil
+	return ledger.LibraryFilter{Kind: k, HiddenDir: kei.HiddenPrefix, Hidden: hidden}, nil
 }
 
 // onThisDay returns the spans of date's month and day, in zone, in every year
@@ -1045,7 +1043,7 @@ func (s *Service) ListSafeToDelete(ctx context.Context, req *agentv3.ListSafeToD
 			return nil, internal(fmt.Errorf("safe-to-delete %s/%s: no original on disk", a.Library, a.AssetID))
 		}
 		res.Items = append(res.Items, &agentv3.SafeToDeleteItem{
-			Item: item, AddedAt: optionalTimePtr(a.AddedAt), SizeBytes: a.SizeBytes(), Path: original.LocalPath,
+			Item: item, AddedAt: optionalTimePtr(a.AddedAt), SizeBytes: a.SizeBytes(), Path: original.LocalPath.In(s.cfg.Storage.Root),
 		})
 	}
 	if len(items) > size {

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // ArchivedAsset is an asset with the evidence that decides whether its
@@ -20,7 +22,8 @@ type ArchivedAsset struct {
 
 // RenditionEvidence is one downloaded rendition and its verification record.
 type RenditionEvidence struct {
-	Version, LocalPath, MediaType    string
+	Version, MediaType               string
+	LocalPath                        archive.Path
 	SizeBytes                        int64
 	Failed                           bool
 	RequiresStructure, RequiresProbe bool

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/kei"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
@@ -30,16 +31,21 @@ func LedgerPath(cfg *config.Config) string {
 	return filepath.Join(cfg.Storage.Root, LedgerFile)
 }
 
-// Renditions maps kei manifest rows to ledger renditions.
-func Renditions(rows []kei.ManifestRow) []ledger.Rendition {
+// Renditions maps the manifest rows of kei, which downloads into the archive
+// at root, to ledger renditions.
+func Renditions(root string, rows []kei.ManifestRow) ([]ledger.Rendition, error) {
 	out := make([]ledger.Rendition, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, rendition(r))
+		rd, err := rendition(root, r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rd)
 	}
-	return out
+	return out, nil
 }
 
-func rendition(r kei.ManifestRow) ledger.Rendition {
+func rendition(root string, r kei.ManifestRow) (ledger.Rendition, error) {
 	structure, probe := verify.RequiredTiers(string(r.MediaType), r.Filename)
 	rd := ledger.Rendition{
 		Library:           r.Library,
@@ -57,11 +63,14 @@ func rendition(r kei.ManifestRow) ledger.Rendition {
 	}
 	if rd.Downloaded {
 		// Validate guarantees both are present for downloaded rows.
-		rd.LocalPath = *r.LocalPath
+		var err error
+		if rd.LocalPath, err = archive.Rel(root, *r.LocalPath); err != nil {
+			return ledger.Rendition{}, fmt.Errorf("rendition %s/%s/%s: %w", r.Library, r.AssetID, r.Version, err)
+		}
 		rd.SHA256 = *r.DownloadChecksum
 		rd.DownloadedAt = r.DownloadedAt
 	}
-	return rd
+	return rd, nil
 }
 
 // Ingest reads kei's manifest and records it in the ledger.
@@ -70,7 +79,11 @@ func Ingest(ctx context.Context, cfg *config.Config, db *ledger.DB, now time.Tim
 	if err != nil {
 		return ledger.IngestStats{}, fmt.Errorf("ingest: %w", err)
 	}
-	stats, err := db.Ingest(ctx, Renditions(rows), now)
+	rs, err := Renditions(cfg.Storage.Root, rows)
+	if err != nil {
+		return ledger.IngestStats{}, fmt.Errorf("ingest: %w", err)
+	}
+	stats, err := db.Ingest(ctx, rs, now)
 	if err != nil {
 		return stats, fmt.Errorf("ingest: %w", err)
 	}
@@ -131,10 +144,11 @@ func verifyOne(ctx context.Context, cfg *config.Config, db *ledger.DB, p ledger.
 		tier ledger.Tier
 		run  func() error
 	}
+	file := p.LocalPath.In(cfg.Storage.Root)
 	steps := []step{
-		{p.NeedsContent, ledger.TierContent, func() error { return verify.Content(p.LocalPath, p.SizeBytes, p.SHA256) }},
-		{p.NeedsStructure, ledger.TierStructure, func() error { return verify.Structure(p.LocalPath) }},
-		{p.NeedsProbe, ledger.TierProbe, func() error { return verify.Probe(ctx, cfg.FFmpeg, p.LocalPath) }},
+		{p.NeedsContent, ledger.TierContent, func() error { return verify.Content(file, p.SizeBytes, p.SHA256) }},
+		{p.NeedsStructure, ledger.TierStructure, func() error { return verify.Structure(file) }},
+		{p.NeedsProbe, ledger.TierProbe, func() error { return verify.Probe(ctx, cfg.FFmpeg, file) }},
 	}
 	for _, s := range steps {
 		if !s.need {

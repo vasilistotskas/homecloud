@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/vasilistotskas/homecloud/internal/archive"
 )
 
 // EditPair is an asset edited in Apple's Photos: the edit and the original
 // it was made from, by their files in the archive.
 type EditPair struct {
-	Edit, Original string
+	Edit, Original archive.Path
 }
 
 // EditPairs returns every asset outside hiddenDir (as LibraryFilter.HiddenDir)
