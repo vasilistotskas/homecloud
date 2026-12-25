@@ -329,6 +329,14 @@ func TestValidate(t *testing.T) {
 		{"offsite read parts zero", offsite(func(o *Offsite) { o.ReadParts = 0 }), "offsite.read_parts"},
 		{"offsite sample files zero", offsite(func(o *Offsite) { o.SampleFiles = 0 }), "offsite.sample_files"},
 		{"offsite stale before two intervals", offsite(func(o *Offsite) { o.StaleAfter = o.Interval }), "offsite.stale_after"},
+		{"offsite over a Files folder whose path is a pattern", func(c *Config) {
+			c.Offsite, c.Files = testOffsite(), testFiles()
+			c.Files.Locations[0].Path += "[1]"
+		}, "restic reads its excludes as patterns"},
+		{"drive health expired before the Files folders are copied", func(c *Config) {
+			c.Offsite, c.Files = testOffsite(), testFiles()
+			c.SafeToDelete.HealthMaxAge = c.Schedule.SyncInterval + 3*c.Offsite.MaxDuration
+		}, "safe_to_delete.health_max_age"},
 		{"offsite over an archive whose path is a pattern", func(c *Config) {
 			c.Offsite = testOffsite()
 			c.Storage.Root = filepath.Join(filepath.Dir(testRoot), "Home[Cloud]")

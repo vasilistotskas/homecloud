@@ -348,7 +348,7 @@ func (s *Service) offsite(ctx context.Context) (*agentv3.Offsite, error) {
 	case !errors.Is(err, ledger.ErrNotFound):
 		return nil, internal(err)
 	}
-	since, err := app.OffsiteFreshSince(ctx, s.db)
+	since, err := app.OffsiteFreshSince(ctx, s.db, app.OffsiteRunKind)
 	if err != nil {
 		return nil, internal(err)
 	}

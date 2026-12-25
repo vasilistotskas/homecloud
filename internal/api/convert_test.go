@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	agentv3 "github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3"
 	"github.com/vasilistotskas/homecloud/internal/app"
 	"github.com/vasilistotskas/homecloud/internal/health"
@@ -137,6 +139,33 @@ func TestDriveSyncRunToProto(t *testing.T) {
 		t.Fatalf("run = %v", r)
 	}
 	if _, err := runToProto(ledger.Run{ID: 9, Kind: app.DriveSyncRunKind, FinishedAt: &done, OK: &ok, Detail: `{"outcome":"bogus"}`}); err == nil {
+		t.Fatal("an unknown outcome was accepted")
+	}
+}
+
+func TestOffsiteFilesRunToProto(t *testing.T) {
+	ok := false
+	done := time.Date(2026, 12, 26, 3, 0, 0, 0, time.UTC)
+	r, err := runToProto(ledger.Run{
+		ID: 13, Kind: app.OffsiteFilesRunKind, StartedAt: done, FinishedAt: &done, OK: &ok,
+		Detail: `{"outcome":"error","error":"1 of 2 folders not copied in full","folders":[
+			{"name":"Uploads","path":"/srv/uploads","snapshot_id":"abc","files_new":1,"files_changed":2,"bytes_uploaded":3,"total_files":4,"total_bytes":5},
+			{"name":"Videos","path":"/srv/videos","error":"cannot be opened","read_errors":["a.mov: in use"]}]}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &agentv3.OffsiteFilesReport{
+		Outcome: agentv3.OffsiteOutcome_OFFSITE_OUTCOME_ERROR, Error: "1 of 2 folders not copied in full",
+		Folders: []*agentv3.OffsiteFolder{
+			{Name: "Uploads", SnapshotId: "abc", FilesNew: 1, FilesChanged: 2, BytesUploaded: 3, TotalFiles: 4, TotalBytes: 5},
+			{Name: "Videos", Error: "cannot be opened", ReadErrors: []string{"a.mov: in use"}},
+		},
+	}
+	if !proto.Equal(r.GetOffsiteFiles(), want) {
+		t.Fatalf("run = %v, want %v", r.GetOffsiteFiles(), want)
+	}
+	if _, err := runToProto(ledger.Run{ID: 14, Kind: app.OffsiteFilesRunKind, FinishedAt: &done, OK: &ok, Detail: `{"outcome":"bogus"}`}); err == nil {
 		t.Fatal("an unknown outcome was accepted")
 	}
 }

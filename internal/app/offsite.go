@@ -18,6 +18,7 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/drive"
 	"github.com/vasilistotskas/homecloud/internal/iphonecopy"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
+	"github.com/vasilistotskas/homecloud/internal/logging"
 	"github.com/vasilistotskas/homecloud/internal/notify"
 	"github.com/vasilistotskas/homecloud/internal/platform"
 	"github.com/vasilistotskas/homecloud/internal/restic"
@@ -56,6 +57,10 @@ const (
 const (
 	alertOffsite      = "offsite"
 	alertOffsiteStale = "offsite-stale"
+	// alertOffsiteFiles: a Files folder could not be copied;
+	// alertOffsiteFilesStale: none of their copies was whole for too long.
+	alertOffsiteFiles      = "offsite-files"
+	alertOffsiteFilesStale = "offsite-files-stale"
 )
 
 // OffsiteReport is recorded as the detail of each off-site copy run.
@@ -142,29 +147,14 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 			return rep, false
 		}
 		a.log.ErrorContext(ctx, "off-site copy not made; tried again next cycle", "outcome", outcome, "err", err)
-		a.alerts.Lasting(ctx, alertOffsite, notify.Msg{
-			Title:    "homecloud: off-site copy failed",
-			Body:     offsiteAdvice(outcome),
-			Priority: notify.PriorityHigh,
-			Tags:     []string{"warning"},
-		})
+		a.alertOffsiteFailed(ctx, outcome)
 		return rep, false
 	}
 	if err := a.checkArchive(); err != nil {
 		return fail(OffsiteOutcomeArchiveUnavailable, fmt.Errorf("archive volume: %w", err))
 	}
-	repo, err := a.offsiteRepo()
+	repo, err := a.openOffsite(ctx)
 	if err != nil {
-		return fail(OffsiteOutcomeError, err)
-	}
-	for _, pin := range restic.Pins(a.cfg.Offsite) {
-		if err = pin.Check(ctx); err != nil {
-			return fail(OffsiteOutcomeError, err)
-		}
-	}
-	// A run cut short (the time limit, a shutdown) leaves its lock behind,
-	// which would make the check refuse; restic removes only stale locks.
-	if err = repo.Unlock(ctx); err != nil {
 		return fail(offsiteOutcome(err), err)
 	}
 
@@ -234,6 +224,37 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 		return fail(OffsiteOutcomeError, fmt.Errorf("%d sampled file(s) could not be restored", rep.Sample.Errored))
 	}
 	return rep, !damaged
+}
+
+// openOffsite is the off-site repository, ready for a run: the pinned restic
+// and rclone are there, and no stale lock is left.
+func (a *Agent) openOffsite(ctx context.Context) (restic.Repo, error) {
+	repo, err := a.offsiteRepo()
+	if err != nil {
+		return restic.Repo{}, err
+	}
+	for _, pin := range restic.Pins(a.cfg.Offsite) {
+		if err := pin.Check(ctx); err != nil {
+			return restic.Repo{}, err //nolint:wrapcheck // the pin's error names the tool
+		}
+	}
+	// A run cut short (the time limit, a shutdown) leaves its lock behind,
+	// which would make the check refuse; restic removes only stale locks.
+	if err := repo.Unlock(ctx); err != nil {
+		return restic.Repo{}, err //nolint:wrapcheck // restic's own error names the command
+	}
+	return repo, nil
+}
+
+// alertOffsiteFailed tells that a run ended with outcome before it copied
+// anything whole.
+func (a *Agent) alertOffsiteFailed(ctx context.Context, outcome string) {
+	a.alerts.Lasting(ctx, alertOffsite, notify.Msg{
+		Title:    "homecloud: off-site copy failed",
+		Body:     offsiteAdvice(outcome),
+		Priority: notify.PriorityHigh,
+		Tags:     []string{"warning"},
+	})
 }
 
 // offsiteOutcome classifies an error restic returned.
@@ -455,26 +476,19 @@ func (a *Agent) offsiteIPhoneFile(ctx context.Context) (offsiteFile, error) {
 	}, nil
 }
 
-// alertOffsiteStale alerts when the off-site copy has had no checked
-// snapshot for offsite.stale_after: since the last completed run, or, before
-// the first, since the first run started.
-func (a *Agent) alertOffsiteStale(ctx context.Context) {
-	since, err := OffsiteFreshSince(ctx, a.db)
+// alertOffsiteStale alerts when the off-site copy that runs of kind make had
+// no good run for offsite.stale_after: since the last one, or, before the
+// first, since the first run started.
+func (a *Agent) alertOffsiteStale(ctx context.Context, kind, key, title, body string) {
+	since, err := OffsiteFreshSince(ctx, a.db, kind)
 	if err != nil {
-		a.log.ErrorContext(ctx, "off-site copy age not checked", "err", err)
+		a.log.ErrorContext(ctx, "off-site copy age not checked", logging.KeyRunKind, kind, "err", err)
 		return
 	}
-	stale := a.cfg.Offsite.StaleAfter.Std()
-	if since.IsZero() || a.now().Sub(since) < stale {
+	if since.IsZero() || a.now().Sub(since) < a.cfg.Offsite.StaleAfter.Std() {
 		return
 	}
-	a.alerts.Lasting(ctx, alertOffsiteStale, notify.Msg{
-		Title: "homecloud: off-site copy is out of date",
-		Body: fmt.Sprintf("The off-site copy has had no complete, checked snapshot for more than %s. "+
-			"Keep everything in iCloud until it is current again. The app shows why.", stale),
-		Priority: notify.PriorityHigh,
-		Tags:     []string{"warning"},
-	})
+	a.alerts.Lasting(ctx, key, notify.Msg{Title: title, Body: body, Priority: notify.PriorityHigh, Tags: []string{"warning"}})
 }
 
 // OffsiteRuns reads the runs that date the off-site copy.
@@ -484,16 +498,17 @@ type OffsiteRuns interface {
 	FirstRun(ctx context.Context, kind string) (ledger.Run, error)
 }
 
-// OffsiteFreshSince is when the off-site copy was last current: the end of
-// the last run whose check and sample passed, else the start of the first run (zero before any).
-func OffsiteFreshSince(ctx context.Context, db OffsiteRuns) (time.Time, error) {
-	switch last, err := db.LastOKRun(ctx, OffsiteRunKind); {
+// OffsiteFreshSince is when the off-site copy that runs of kind make was last
+// current: the end of the last good run, else the start of the first one
+// (zero before any).
+func OffsiteFreshSince(ctx context.Context, db OffsiteRuns, kind string) (time.Time, error) {
+	switch last, err := db.LastOKRun(ctx, kind); {
 	case err == nil:
 		return *last.FinishedAt, nil // successful runs are finished
 	case !errors.Is(err, ledger.ErrNotFound):
 		return time.Time{}, err
 	}
-	switch first, err := db.FirstRun(ctx, OffsiteRunKind); {
+	switch first, err := db.FirstRun(ctx, kind); {
 	case err == nil:
 		return first.StartedAt, nil
 	case errors.Is(err, ledger.ErrNotFound):

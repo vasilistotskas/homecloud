@@ -418,6 +418,8 @@ message Run {
   DriveSyncReport drive_sync = 10;
   // Present for kind "offsite" once finished.
   OffsiteReport offsite = 11;
+  // Present for kind "offsite_files" once finished.
+  OffsiteFilesReport offsite_files = 12;
 }
 
 // RunKind selects one kind of recorded job.
@@ -435,6 +437,8 @@ enum RunKind {
   RUN_KIND_DRIVE_SYNC = 5;
   // An update and check of the off-site copy (Run.kind "offsite").
   RUN_KIND_OFFSITE = 6;
+  // An off-site copy of the Files folders (Run.kind "offsite_files").
+  RUN_KIND_OFFSITE_FILES = 7;
 }
 
 // ScrubReport is what one re-check of archived files found.
@@ -549,6 +553,34 @@ message OffsiteSample {
   // Not restored this time; they come first again next run.
   int64 errored = 4;
   repeated string failures = 5;
+}
+
+// OffsiteFilesReport is what one off-site copy of the Files folders did.
+message OffsiteFilesReport {
+  // OK when every folder was copied in full. Never DAMAGED: the archive's run
+  // reads the repository back.
+  OffsiteOutcome outcome = 1;
+  // The folders the run got to, in configuration order.
+  repeated OffsiteFolder folders = 2;
+  // Set when a folder, or the whole run, was not copied in full.
+  string error = 3;
+}
+
+// OffsiteFolder is what a run did with one Files folder.
+message OffsiteFolder {
+  string name = 1;
+  // Its snapshot; empty when none was taken.
+  string snapshot_id = 2;
+  int64 files_new = 3;
+  int64 files_changed = 4;
+  // Bytes uploaded, after compression.
+  int64 bytes_uploaded = 5;
+  // What the snapshot holds.
+  int64 total_files = 6;
+  int64 total_bytes = 7;
+  // Why its copy is missing or not whole, and the files restic could not read.
+  string error = 8;
+  repeated string read_errors = 9;
 }
 
 enum OffsiteOutcome {
@@ -1432,6 +1464,9 @@ message ListFileLocationsResponse {
   repeated FileLocation locations = 1;
   // How long deleted items stay in the trash.
   int64 trash_retention_seconds = 2;
+  // Whether an off-site copy, which takes every location, is configured
+  // ([offsite]).
+  bool offsite = 3;
 }
 
 message FileLocation {
@@ -1446,6 +1481,9 @@ message FileLocation {
   // folder "dir"; the response that finishes it carries the path it was
   // saved at in the Homecloud-Saved-As header (URL-encoded).
   string upload_path = 4;
+  // What was in the location at this time is in the off-site copy. Absent
+  // before its first whole copy.
+  google.protobuf.Timestamp offsite_at = 5;
 }
 
 message ListFilesRequest {

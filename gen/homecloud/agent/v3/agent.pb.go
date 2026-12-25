@@ -242,6 +242,8 @@ const (
 	RunKind_RUN_KIND_DRIVE_SYNC RunKind = 5
 	// An update and check of the off-site copy (Run.kind "offsite").
 	RunKind_RUN_KIND_OFFSITE RunKind = 6
+	// An off-site copy of the Files folders (Run.kind "offsite_files").
+	RunKind_RUN_KIND_OFFSITE_FILES RunKind = 7
 )
 
 // Enum value maps for RunKind.
@@ -254,6 +256,7 @@ var (
 		4: "RUN_KIND_IPHONE_BACKUP",
 		5: "RUN_KIND_DRIVE_SYNC",
 		6: "RUN_KIND_OFFSITE",
+		7: "RUN_KIND_OFFSITE_FILES",
 	}
 	RunKind_value = map[string]int32{
 		"RUN_KIND_UNSPECIFIED":   0,
@@ -263,6 +266,7 @@ var (
 		"RUN_KIND_IPHONE_BACKUP": 4,
 		"RUN_KIND_DRIVE_SYNC":    5,
 		"RUN_KIND_OFFSITE":       6,
+		"RUN_KIND_OFFSITE_FILES": 7,
 	}
 )
 
@@ -2685,7 +2689,9 @@ type Run struct {
 	// Present for kind "drive_sync" once finished.
 	DriveSync *DriveSyncReport `protobuf:"bytes,10,opt,name=drive_sync,json=driveSync,proto3" json:"drive_sync,omitempty"`
 	// Present for kind "offsite" once finished.
-	Offsite       *OffsiteReport `protobuf:"bytes,11,opt,name=offsite,proto3" json:"offsite,omitempty"`
+	Offsite *OffsiteReport `protobuf:"bytes,11,opt,name=offsite,proto3" json:"offsite,omitempty"`
+	// Present for kind "offsite_files" once finished.
+	OffsiteFiles  *OffsiteFilesReport `protobuf:"bytes,12,opt,name=offsite_files,json=offsiteFiles,proto3" json:"offsite_files,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2793,6 +2799,13 @@ func (x *Run) GetDriveSync() *DriveSyncReport {
 func (x *Run) GetOffsite() *OffsiteReport {
 	if x != nil {
 		return x.Offsite
+	}
+	return nil
+}
+
+func (x *Run) GetOffsiteFiles() *OffsiteFilesReport {
+	if x != nil {
+		return x.OffsiteFiles
 	}
 	return nil
 }
@@ -3400,6 +3413,184 @@ func (x *OffsiteSample) GetFailures() []string {
 	return nil
 }
 
+// OffsiteFilesReport is what one off-site copy of the Files folders did.
+type OffsiteFilesReport struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// OK when every folder was copied in full. Never DAMAGED: the archive's run
+	// reads the repository back.
+	Outcome OffsiteOutcome `protobuf:"varint,1,opt,name=outcome,proto3,enum=homecloud.agent.v3.OffsiteOutcome" json:"outcome,omitempty"`
+	// The folders the run got to, in configuration order.
+	Folders []*OffsiteFolder `protobuf:"bytes,2,rep,name=folders,proto3" json:"folders,omitempty"`
+	// Set when a folder, or the whole run, was not copied in full.
+	Error         string `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OffsiteFilesReport) Reset() {
+	*x = OffsiteFilesReport{}
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OffsiteFilesReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OffsiteFilesReport) ProtoMessage() {}
+
+func (x *OffsiteFilesReport) ProtoReflect() protoreflect.Message {
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OffsiteFilesReport.ProtoReflect.Descriptor instead.
+func (*OffsiteFilesReport) Descriptor() ([]byte, []int) {
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *OffsiteFilesReport) GetOutcome() OffsiteOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return OffsiteOutcome_OFFSITE_OUTCOME_UNSPECIFIED
+}
+
+func (x *OffsiteFilesReport) GetFolders() []*OffsiteFolder {
+	if x != nil {
+		return x.Folders
+	}
+	return nil
+}
+
+func (x *OffsiteFilesReport) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+// OffsiteFolder is what a run did with one Files folder.
+type OffsiteFolder struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Its snapshot; empty when none was taken.
+	SnapshotId   string `protobuf:"bytes,2,opt,name=snapshot_id,json=snapshotId,proto3" json:"snapshot_id,omitempty"`
+	FilesNew     int64  `protobuf:"varint,3,opt,name=files_new,json=filesNew,proto3" json:"files_new,omitempty"`
+	FilesChanged int64  `protobuf:"varint,4,opt,name=files_changed,json=filesChanged,proto3" json:"files_changed,omitempty"`
+	// Bytes uploaded, after compression.
+	BytesUploaded int64 `protobuf:"varint,5,opt,name=bytes_uploaded,json=bytesUploaded,proto3" json:"bytes_uploaded,omitempty"`
+	// What the snapshot holds.
+	TotalFiles int64 `protobuf:"varint,6,opt,name=total_files,json=totalFiles,proto3" json:"total_files,omitempty"`
+	TotalBytes int64 `protobuf:"varint,7,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	// Why its copy is missing or not whole, and the files restic could not read.
+	Error         string   `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`
+	ReadErrors    []string `protobuf:"bytes,9,rep,name=read_errors,json=readErrors,proto3" json:"read_errors,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OffsiteFolder) Reset() {
+	*x = OffsiteFolder{}
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OffsiteFolder) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OffsiteFolder) ProtoMessage() {}
+
+func (x *OffsiteFolder) ProtoReflect() protoreflect.Message {
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OffsiteFolder.ProtoReflect.Descriptor instead.
+func (*OffsiteFolder) Descriptor() ([]byte, []int) {
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *OffsiteFolder) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OffsiteFolder) GetSnapshotId() string {
+	if x != nil {
+		return x.SnapshotId
+	}
+	return ""
+}
+
+func (x *OffsiteFolder) GetFilesNew() int64 {
+	if x != nil {
+		return x.FilesNew
+	}
+	return 0
+}
+
+func (x *OffsiteFolder) GetFilesChanged() int64 {
+	if x != nil {
+		return x.FilesChanged
+	}
+	return 0
+}
+
+func (x *OffsiteFolder) GetBytesUploaded() int64 {
+	if x != nil {
+		return x.BytesUploaded
+	}
+	return 0
+}
+
+func (x *OffsiteFolder) GetTotalFiles() int64 {
+	if x != nil {
+		return x.TotalFiles
+	}
+	return 0
+}
+
+func (x *OffsiteFolder) GetTotalBytes() int64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *OffsiteFolder) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *OffsiteFolder) GetReadErrors() []string {
+	if x != nil {
+		return x.ReadErrors
+	}
+	return nil
+}
+
 // LedgerBackupReport is one snapshot of the ledger.
 type LedgerBackupReport struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3416,7 +3607,7 @@ type LedgerBackupReport struct {
 
 func (x *LedgerBackupReport) Reset() {
 	*x = LedgerBackupReport{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[24]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3428,7 +3619,7 @@ func (x *LedgerBackupReport) String() string {
 func (*LedgerBackupReport) ProtoMessage() {}
 
 func (x *LedgerBackupReport) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[24]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3441,7 +3632,7 @@ func (x *LedgerBackupReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LedgerBackupReport.ProtoReflect.Descriptor instead.
 func (*LedgerBackupReport) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{24}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *LedgerBackupReport) GetPath() string {
@@ -3493,7 +3684,7 @@ type IPhoneBackupReport struct {
 
 func (x *IPhoneBackupReport) Reset() {
 	*x = IPhoneBackupReport{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[25]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3505,7 +3696,7 @@ func (x *IPhoneBackupReport) String() string {
 func (*IPhoneBackupReport) ProtoMessage() {}
 
 func (x *IPhoneBackupReport) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[25]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3518,7 +3709,7 @@ func (x *IPhoneBackupReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPhoneBackupReport.ProtoReflect.Descriptor instead.
 func (*IPhoneBackupReport) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{25}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *IPhoneBackupReport) GetDevices() []*IPhoneBackup {
@@ -3588,7 +3779,7 @@ type IPhoneBackup struct {
 
 func (x *IPhoneBackup) Reset() {
 	*x = IPhoneBackup{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[26]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3600,7 +3791,7 @@ func (x *IPhoneBackup) String() string {
 func (*IPhoneBackup) ProtoMessage() {}
 
 func (x *IPhoneBackup) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[26]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3613,7 +3804,7 @@ func (x *IPhoneBackup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPhoneBackup.ProtoReflect.Descriptor instead.
 func (*IPhoneBackup) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{26}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *IPhoneBackup) GetUdid() string {
@@ -3736,7 +3927,7 @@ type IPhoneBackupCopy struct {
 
 func (x *IPhoneBackupCopy) Reset() {
 	*x = IPhoneBackupCopy{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[27]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3748,7 +3939,7 @@ func (x *IPhoneBackupCopy) String() string {
 func (*IPhoneBackupCopy) ProtoMessage() {}
 
 func (x *IPhoneBackupCopy) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[27]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3761,7 +3952,7 @@ func (x *IPhoneBackupCopy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPhoneBackupCopy.ProtoReflect.Descriptor instead.
 func (*IPhoneBackupCopy) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{27}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *IPhoneBackupCopy) GetCompletedAt() *timestamppb.Timestamp {
@@ -3837,7 +4028,7 @@ type CycleReport struct {
 
 func (x *CycleReport) Reset() {
 	*x = CycleReport{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[28]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3849,7 +4040,7 @@ func (x *CycleReport) String() string {
 func (*CycleReport) ProtoMessage() {}
 
 func (x *CycleReport) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[28]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3862,7 +4053,7 @@ func (x *CycleReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CycleReport.ProtoReflect.Descriptor instead.
 func (*CycleReport) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{28}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CycleReport) GetDownload() DownloadOutcome {
@@ -3976,7 +4167,7 @@ type DownloaderCheckpoint struct {
 
 func (x *DownloaderCheckpoint) Reset() {
 	*x = DownloaderCheckpoint{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[29]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3988,7 +4179,7 @@ func (x *DownloaderCheckpoint) String() string {
 func (*DownloaderCheckpoint) ProtoMessage() {}
 
 func (x *DownloaderCheckpoint) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[29]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4001,7 +4192,7 @@ func (x *DownloaderCheckpoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DownloaderCheckpoint.ProtoReflect.Descriptor instead.
 func (*DownloaderCheckpoint) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{29}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DownloaderCheckpoint) GetBlocked() bool {
@@ -4067,7 +4258,7 @@ type ListRunsRequest struct {
 
 func (x *ListRunsRequest) Reset() {
 	*x = ListRunsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[30]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4079,7 +4270,7 @@ func (x *ListRunsRequest) String() string {
 func (*ListRunsRequest) ProtoMessage() {}
 
 func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[30]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4092,7 +4283,7 @@ func (x *ListRunsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsRequest.ProtoReflect.Descriptor instead.
 func (*ListRunsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{30}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ListRunsRequest) GetPageSize() int32 {
@@ -4127,7 +4318,7 @@ type ListRunsResponse struct {
 
 func (x *ListRunsResponse) Reset() {
 	*x = ListRunsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[31]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4139,7 +4330,7 @@ func (x *ListRunsResponse) String() string {
 func (*ListRunsResponse) ProtoMessage() {}
 
 func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[31]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4152,7 +4343,7 @@ func (x *ListRunsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRunsResponse.ProtoReflect.Descriptor instead.
 func (*ListRunsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{31}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ListRunsResponse) GetRuns() []*Run {
@@ -4196,7 +4387,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[32]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4208,7 +4399,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[32]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4221,7 +4412,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{32}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *Event) GetId() int64 {
@@ -4455,7 +4646,7 @@ type QuarantineRepairEvent struct {
 
 func (x *QuarantineRepairEvent) Reset() {
 	*x = QuarantineRepairEvent{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[33]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4467,7 +4658,7 @@ func (x *QuarantineRepairEvent) String() string {
 func (*QuarantineRepairEvent) ProtoMessage() {}
 
 func (x *QuarantineRepairEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[33]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4480,7 +4671,7 @@ func (x *QuarantineRepairEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineRepairEvent.ProtoReflect.Descriptor instead.
 func (*QuarantineRepairEvent) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{33}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *QuarantineRepairEvent) GetStep() QuarantineRepairStep {
@@ -4542,7 +4733,7 @@ type IPhoneBackupCopyEvent struct {
 
 func (x *IPhoneBackupCopyEvent) Reset() {
 	*x = IPhoneBackupCopyEvent{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[34]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4554,7 +4745,7 @@ func (x *IPhoneBackupCopyEvent) String() string {
 func (*IPhoneBackupCopyEvent) ProtoMessage() {}
 
 func (x *IPhoneBackupCopyEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[34]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4567,7 +4758,7 @@ func (x *IPhoneBackupCopyEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPhoneBackupCopyEvent.ProtoReflect.Descriptor instead.
 func (*IPhoneBackupCopyEvent) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{34}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *IPhoneBackupCopyEvent) GetChange() IPhoneBackupCopyChange {
@@ -4646,7 +4837,7 @@ type DriveFileEvent struct {
 
 func (x *DriveFileEvent) Reset() {
 	*x = DriveFileEvent{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[35]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4658,7 +4849,7 @@ func (x *DriveFileEvent) String() string {
 func (*DriveFileEvent) ProtoMessage() {}
 
 func (x *DriveFileEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[35]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4671,7 +4862,7 @@ func (x *DriveFileEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DriveFileEvent.ProtoReflect.Descriptor instead.
 func (*DriveFileEvent) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{35}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DriveFileEvent) GetChange() DriveFileChange {
@@ -4736,7 +4927,7 @@ type AssetRef struct {
 
 func (x *AssetRef) Reset() {
 	*x = AssetRef{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[36]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4748,7 +4939,7 @@ func (x *AssetRef) String() string {
 func (*AssetRef) ProtoMessage() {}
 
 func (x *AssetRef) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[36]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4761,7 +4952,7 @@ func (x *AssetRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AssetRef.ProtoReflect.Descriptor instead.
 func (*AssetRef) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{36}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AssetRef) GetLibrary() string {
@@ -4798,7 +4989,7 @@ type RenditionChanged struct {
 
 func (x *RenditionChanged) Reset() {
 	*x = RenditionChanged{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[37]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4810,7 +5001,7 @@ func (x *RenditionChanged) String() string {
 func (*RenditionChanged) ProtoMessage() {}
 
 func (x *RenditionChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[37]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4823,7 +5014,7 @@ func (x *RenditionChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenditionChanged.ProtoReflect.Descriptor instead.
 func (*RenditionChanged) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{37}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RenditionChanged) GetVersion() string {
@@ -4857,7 +5048,7 @@ type StateChanged struct {
 
 func (x *StateChanged) Reset() {
 	*x = StateChanged{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[38]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4869,7 +5060,7 @@ func (x *StateChanged) String() string {
 func (*StateChanged) ProtoMessage() {}
 
 func (x *StateChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[38]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4882,7 +5073,7 @@ func (x *StateChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateChanged.ProtoReflect.Descriptor instead.
 func (*StateChanged) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{38}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *StateChanged) GetFrom() AssetState {
@@ -4910,7 +5101,7 @@ type Quarantined struct {
 
 func (x *Quarantined) Reset() {
 	*x = Quarantined{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[39]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4922,7 +5113,7 @@ func (x *Quarantined) String() string {
 func (*Quarantined) ProtoMessage() {}
 
 func (x *Quarantined) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[39]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4935,7 +5126,7 @@ func (x *Quarantined) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Quarantined.ProtoReflect.Descriptor instead.
 func (*Quarantined) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{39}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *Quarantined) GetVersion() string {
@@ -4968,7 +5159,7 @@ type QuarantineReleased struct {
 
 func (x *QuarantineReleased) Reset() {
 	*x = QuarantineReleased{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[40]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4980,7 +5171,7 @@ func (x *QuarantineReleased) String() string {
 func (*QuarantineReleased) ProtoMessage() {}
 
 func (x *QuarantineReleased) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[40]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4993,7 +5184,7 @@ func (x *QuarantineReleased) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantineReleased.ProtoReflect.Descriptor instead.
 func (*QuarantineReleased) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{40}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *QuarantineReleased) GetReason() string {
@@ -5016,7 +5207,7 @@ type RenditionMoved struct {
 
 func (x *RenditionMoved) Reset() {
 	*x = RenditionMoved{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[41]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5028,7 +5219,7 @@ func (x *RenditionMoved) String() string {
 func (*RenditionMoved) ProtoMessage() {}
 
 func (x *RenditionMoved) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[41]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5041,7 +5232,7 @@ func (x *RenditionMoved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenditionMoved.ProtoReflect.Descriptor instead.
 func (*RenditionMoved) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{41}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *RenditionMoved) GetVersion() string {
@@ -5081,7 +5272,7 @@ type IPhoneBackupChanged struct {
 
 func (x *IPhoneBackupChanged) Reset() {
 	*x = IPhoneBackupChanged{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[42]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5093,7 +5284,7 @@ func (x *IPhoneBackupChanged) String() string {
 func (*IPhoneBackupChanged) ProtoMessage() {}
 
 func (x *IPhoneBackupChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[42]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5106,7 +5297,7 @@ func (x *IPhoneBackupChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IPhoneBackupChanged.ProtoReflect.Descriptor instead.
 func (*IPhoneBackupChanged) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{42}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *IPhoneBackupChanged) GetUdid() string {
@@ -5170,7 +5361,7 @@ type OffsiteMismatch struct {
 
 func (x *OffsiteMismatch) Reset() {
 	*x = OffsiteMismatch{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[43]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5182,7 +5373,7 @@ func (x *OffsiteMismatch) String() string {
 func (*OffsiteMismatch) ProtoMessage() {}
 
 func (x *OffsiteMismatch) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[43]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5195,7 +5386,7 @@ func (x *OffsiteMismatch) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OffsiteMismatch.ProtoReflect.Descriptor instead.
 func (*OffsiteMismatch) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{43}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *OffsiteMismatch) GetSnapshotId() string {
@@ -5245,7 +5436,7 @@ type DriveHealthChanged struct {
 
 func (x *DriveHealthChanged) Reset() {
 	*x = DriveHealthChanged{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[44]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5257,7 +5448,7 @@ func (x *DriveHealthChanged) String() string {
 func (*DriveHealthChanged) ProtoMessage() {}
 
 func (x *DriveHealthChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[44]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5270,7 +5461,7 @@ func (x *DriveHealthChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DriveHealthChanged.ProtoReflect.Descriptor instead.
 func (*DriveHealthChanged) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{44}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *DriveHealthChanged) GetFrom() HealthState {
@@ -5309,7 +5500,7 @@ type PhotosActivityChanged struct {
 
 func (x *PhotosActivityChanged) Reset() {
 	*x = PhotosActivityChanged{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[45]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5321,7 +5512,7 @@ func (x *PhotosActivityChanged) String() string {
 func (*PhotosActivityChanged) ProtoMessage() {}
 
 func (x *PhotosActivityChanged) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[45]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5334,7 +5525,7 @@ func (x *PhotosActivityChanged) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PhotosActivityChanged.ProtoReflect.Descriptor instead.
 func (*PhotosActivityChanged) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{45}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *PhotosActivityChanged) GetFrom() PhotosActivity {
@@ -5379,7 +5570,7 @@ type ICloudPhotos struct {
 
 func (x *ICloudPhotos) Reset() {
 	*x = ICloudPhotos{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[46]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5391,7 +5582,7 @@ func (x *ICloudPhotos) String() string {
 func (*ICloudPhotos) ProtoMessage() {}
 
 func (x *ICloudPhotos) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[46]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5404,7 +5595,7 @@ func (x *ICloudPhotos) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ICloudPhotos.ProtoReflect.Descriptor instead.
 func (*ICloudPhotos) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{46}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ICloudPhotos) GetNewestAddedAt() *timestamppb.Timestamp {
@@ -5439,7 +5630,7 @@ type ListEventsRequest struct {
 
 func (x *ListEventsRequest) Reset() {
 	*x = ListEventsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[47]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5451,7 +5642,7 @@ func (x *ListEventsRequest) String() string {
 func (*ListEventsRequest) ProtoMessage() {}
 
 func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[47]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5464,7 +5655,7 @@ func (x *ListEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListEventsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{47}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ListEventsRequest) GetKinds() []EventKind {
@@ -5505,7 +5696,7 @@ type ListEventsResponse struct {
 
 func (x *ListEventsResponse) Reset() {
 	*x = ListEventsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[48]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5517,7 +5708,7 @@ func (x *ListEventsResponse) String() string {
 func (*ListEventsResponse) ProtoMessage() {}
 
 func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[48]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5530,7 +5721,7 @@ func (x *ListEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListEventsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{48}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ListEventsResponse) GetEvents() []*Event {
@@ -5573,7 +5764,7 @@ type ListAssetsRequest struct {
 
 func (x *ListAssetsRequest) Reset() {
 	*x = ListAssetsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[49]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5585,7 +5776,7 @@ func (x *ListAssetsRequest) String() string {
 func (*ListAssetsRequest) ProtoMessage() {}
 
 func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[49]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5598,7 +5789,7 @@ func (x *ListAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{49}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ListAssetsRequest) GetPageSize() int32 {
@@ -5664,7 +5855,7 @@ type CalendarDate struct {
 
 func (x *CalendarDate) Reset() {
 	*x = CalendarDate{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[50]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5676,7 +5867,7 @@ func (x *CalendarDate) String() string {
 func (*CalendarDate) ProtoMessage() {}
 
 func (x *CalendarDate) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[50]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5689,7 +5880,7 @@ func (x *CalendarDate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarDate.ProtoReflect.Descriptor instead.
 func (*CalendarDate) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{50}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *CalendarDate) GetYear() int32 {
@@ -5726,7 +5917,7 @@ type ListCaptureMonthsRequest struct {
 
 func (x *ListCaptureMonthsRequest) Reset() {
 	*x = ListCaptureMonthsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[51]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5738,7 +5929,7 @@ func (x *ListCaptureMonthsRequest) String() string {
 func (*ListCaptureMonthsRequest) ProtoMessage() {}
 
 func (x *ListCaptureMonthsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[51]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5751,7 +5942,7 @@ func (x *ListCaptureMonthsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaptureMonthsRequest.ProtoReflect.Descriptor instead.
 func (*ListCaptureMonthsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{51}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListCaptureMonthsRequest) GetKind() AssetKind {
@@ -5787,7 +5978,7 @@ type ListCaptureMonthsResponse struct {
 
 func (x *ListCaptureMonthsResponse) Reset() {
 	*x = ListCaptureMonthsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[52]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5799,7 +5990,7 @@ func (x *ListCaptureMonthsResponse) String() string {
 func (*ListCaptureMonthsResponse) ProtoMessage() {}
 
 func (x *ListCaptureMonthsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[52]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5812,7 +6003,7 @@ func (x *ListCaptureMonthsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCaptureMonthsResponse.ProtoReflect.Descriptor instead.
 func (*ListCaptureMonthsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{52}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ListCaptureMonthsResponse) GetMonths() []*CaptureMonth {
@@ -5840,7 +6031,7 @@ type CaptureMonth struct {
 
 func (x *CaptureMonth) Reset() {
 	*x = CaptureMonth{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[53]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5852,7 +6043,7 @@ func (x *CaptureMonth) String() string {
 func (*CaptureMonth) ProtoMessage() {}
 
 func (x *CaptureMonth) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[53]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5865,7 +6056,7 @@ func (x *CaptureMonth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CaptureMonth.ProtoReflect.Descriptor instead.
 func (*CaptureMonth) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{53}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CaptureMonth) GetYear() int32 {
@@ -5899,7 +6090,7 @@ type ListAssetsResponse struct {
 
 func (x *ListAssetsResponse) Reset() {
 	*x = ListAssetsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[54]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5911,7 +6102,7 @@ func (x *ListAssetsResponse) String() string {
 func (*ListAssetsResponse) ProtoMessage() {}
 
 func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[54]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5924,7 +6115,7 @@ func (x *ListAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{54}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListAssetsResponse) GetItems() []*LibraryItem {
@@ -5963,7 +6154,7 @@ type LibraryItem struct {
 
 func (x *LibraryItem) Reset() {
 	*x = LibraryItem{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[55]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5975,7 +6166,7 @@ func (x *LibraryItem) String() string {
 func (*LibraryItem) ProtoMessage() {}
 
 func (x *LibraryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[55]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5988,7 +6179,7 @@ func (x *LibraryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LibraryItem.ProtoReflect.Descriptor instead.
 func (*LibraryItem) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{55}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *LibraryItem) GetAsset() *AssetRef {
@@ -6051,7 +6242,7 @@ type GetSafeToDeleteRequest struct {
 
 func (x *GetSafeToDeleteRequest) Reset() {
 	*x = GetSafeToDeleteRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[56]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6063,7 +6254,7 @@ func (x *GetSafeToDeleteRequest) String() string {
 func (*GetSafeToDeleteRequest) ProtoMessage() {}
 
 func (x *GetSafeToDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[56]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6076,7 +6267,7 @@ func (x *GetSafeToDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSafeToDeleteRequest.ProtoReflect.Descriptor instead.
 func (*GetSafeToDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{56}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *GetSafeToDeleteRequest) GetTimeZone() string {
@@ -6095,7 +6286,7 @@ type GetSafeToDeleteResponse struct {
 
 func (x *GetSafeToDeleteResponse) Reset() {
 	*x = GetSafeToDeleteResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[57]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6107,7 +6298,7 @@ func (x *GetSafeToDeleteResponse) String() string {
 func (*GetSafeToDeleteResponse) ProtoMessage() {}
 
 func (x *GetSafeToDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[57]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6120,7 +6311,7 @@ func (x *GetSafeToDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSafeToDeleteResponse.ProtoReflect.Descriptor instead.
 func (*GetSafeToDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{57}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *GetSafeToDeleteResponse) GetReport() *SafeToDelete {
@@ -6165,7 +6356,7 @@ type SafeToDelete struct {
 
 func (x *SafeToDelete) Reset() {
 	*x = SafeToDelete{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[58]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6177,7 +6368,7 @@ func (x *SafeToDelete) String() string {
 func (*SafeToDelete) ProtoMessage() {}
 
 func (x *SafeToDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[58]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6190,7 +6381,7 @@ func (x *SafeToDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SafeToDelete.ProtoReflect.Descriptor instead.
 func (*SafeToDelete) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{58}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *SafeToDelete) GetWithheld() string {
@@ -6283,7 +6474,7 @@ type SafeToDeleteMonth struct {
 
 func (x *SafeToDeleteMonth) Reset() {
 	*x = SafeToDeleteMonth{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[59]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6295,7 +6486,7 @@ func (x *SafeToDeleteMonth) String() string {
 func (*SafeToDeleteMonth) ProtoMessage() {}
 
 func (x *SafeToDeleteMonth) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[59]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6308,7 +6499,7 @@ func (x *SafeToDeleteMonth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SafeToDeleteMonth.ProtoReflect.Descriptor instead.
 func (*SafeToDeleteMonth) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{59}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *SafeToDeleteMonth) GetYear() int32 {
@@ -6350,7 +6541,7 @@ type ListSafeToDeleteRequest struct {
 
 func (x *ListSafeToDeleteRequest) Reset() {
 	*x = ListSafeToDeleteRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[60]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6362,7 +6553,7 @@ func (x *ListSafeToDeleteRequest) String() string {
 func (*ListSafeToDeleteRequest) ProtoMessage() {}
 
 func (x *ListSafeToDeleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[60]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6375,7 +6566,7 @@ func (x *ListSafeToDeleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSafeToDeleteRequest.ProtoReflect.Descriptor instead.
 func (*ListSafeToDeleteRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{60}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ListSafeToDeleteRequest) GetPageSize() int32 {
@@ -6402,7 +6593,7 @@ type ListSafeToDeleteResponse struct {
 
 func (x *ListSafeToDeleteResponse) Reset() {
 	*x = ListSafeToDeleteResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[61]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6414,7 +6605,7 @@ func (x *ListSafeToDeleteResponse) String() string {
 func (*ListSafeToDeleteResponse) ProtoMessage() {}
 
 func (x *ListSafeToDeleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[61]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6427,7 +6618,7 @@ func (x *ListSafeToDeleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSafeToDeleteResponse.ProtoReflect.Descriptor instead.
 func (*ListSafeToDeleteResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{61}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListSafeToDeleteResponse) GetItems() []*SafeToDeleteItem {
@@ -6458,7 +6649,7 @@ type SafeToDeleteItem struct {
 
 func (x *SafeToDeleteItem) Reset() {
 	*x = SafeToDeleteItem{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[62]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6470,7 +6661,7 @@ func (x *SafeToDeleteItem) String() string {
 func (*SafeToDeleteItem) ProtoMessage() {}
 
 func (x *SafeToDeleteItem) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[62]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6483,7 +6674,7 @@ func (x *SafeToDeleteItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SafeToDeleteItem.ProtoReflect.Descriptor instead.
 func (*SafeToDeleteItem) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{62}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *SafeToDeleteItem) GetItem() *LibraryItem {
@@ -6522,7 +6713,7 @@ type ListQuarantineRequest struct {
 
 func (x *ListQuarantineRequest) Reset() {
 	*x = ListQuarantineRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[63]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6534,7 +6725,7 @@ func (x *ListQuarantineRequest) String() string {
 func (*ListQuarantineRequest) ProtoMessage() {}
 
 func (x *ListQuarantineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[63]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6547,7 +6738,7 @@ func (x *ListQuarantineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuarantineRequest.ProtoReflect.Descriptor instead.
 func (*ListQuarantineRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{63}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{65}
 }
 
 type ListQuarantineResponse struct {
@@ -6559,7 +6750,7 @@ type ListQuarantineResponse struct {
 
 func (x *ListQuarantineResponse) Reset() {
 	*x = ListQuarantineResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[64]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6571,7 +6762,7 @@ func (x *ListQuarantineResponse) String() string {
 func (*ListQuarantineResponse) ProtoMessage() {}
 
 func (x *ListQuarantineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[64]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6584,7 +6775,7 @@ func (x *ListQuarantineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListQuarantineResponse.ProtoReflect.Descriptor instead.
 func (*ListQuarantineResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{64}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ListQuarantineResponse) GetAssets() []*QuarantinedAsset {
@@ -6607,7 +6798,7 @@ type QuarantinedAsset struct {
 
 func (x *QuarantinedAsset) Reset() {
 	*x = QuarantinedAsset{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[65]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6619,7 +6810,7 @@ func (x *QuarantinedAsset) String() string {
 func (*QuarantinedAsset) ProtoMessage() {}
 
 func (x *QuarantinedAsset) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[65]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6632,7 +6823,7 @@ func (x *QuarantinedAsset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuarantinedAsset.ProtoReflect.Descriptor instead.
 func (*QuarantinedAsset) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{65}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *QuarantinedAsset) GetAsset() *AssetRef {
@@ -6680,7 +6871,7 @@ type Failure struct {
 
 func (x *Failure) Reset() {
 	*x = Failure{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[66]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6692,7 +6883,7 @@ func (x *Failure) String() string {
 func (*Failure) ProtoMessage() {}
 
 func (x *Failure) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[66]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6705,7 +6896,7 @@ func (x *Failure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Failure.ProtoReflect.Descriptor instead.
 func (*Failure) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{66}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *Failure) GetVersion() string {
@@ -6753,7 +6944,7 @@ type GetAssetRequest struct {
 
 func (x *GetAssetRequest) Reset() {
 	*x = GetAssetRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[67]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6765,7 +6956,7 @@ func (x *GetAssetRequest) String() string {
 func (*GetAssetRequest) ProtoMessage() {}
 
 func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[67]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6778,7 +6969,7 @@ func (x *GetAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetRequest.ProtoReflect.Descriptor instead.
 func (*GetAssetRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{67}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *GetAssetRequest) GetLibrary() string {
@@ -6804,7 +6995,7 @@ type GetAssetResponse struct {
 
 func (x *GetAssetResponse) Reset() {
 	*x = GetAssetResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[68]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6816,7 +7007,7 @@ func (x *GetAssetResponse) String() string {
 func (*GetAssetResponse) ProtoMessage() {}
 
 func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[68]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6829,7 +7020,7 @@ func (x *GetAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAssetResponse.ProtoReflect.Descriptor instead.
 func (*GetAssetResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{68}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *GetAssetResponse) GetAsset() *Asset {
@@ -6854,7 +7045,7 @@ type Asset struct {
 
 func (x *Asset) Reset() {
 	*x = Asset{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[69]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6866,7 +7057,7 @@ func (x *Asset) String() string {
 func (*Asset) ProtoMessage() {}
 
 func (x *Asset) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[69]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6879,7 +7070,7 @@ func (x *Asset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Asset.ProtoReflect.Descriptor instead.
 func (*Asset) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{69}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *Asset) GetRef() *AssetRef {
@@ -6951,7 +7142,7 @@ type Rendition struct {
 
 func (x *Rendition) Reset() {
 	*x = Rendition{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[70]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6963,7 +7154,7 @@ func (x *Rendition) String() string {
 func (*Rendition) ProtoMessage() {}
 
 func (x *Rendition) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[70]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6976,7 +7167,7 @@ func (x *Rendition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rendition.ProtoReflect.Descriptor instead.
 func (*Rendition) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{70}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *Rendition) GetVersion() string {
@@ -7052,7 +7243,7 @@ type TierPass struct {
 
 func (x *TierPass) Reset() {
 	*x = TierPass{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[71]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7064,7 +7255,7 @@ func (x *TierPass) String() string {
 func (*TierPass) ProtoMessage() {}
 
 func (x *TierPass) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[71]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7077,7 +7268,7 @@ func (x *TierPass) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TierPass.ProtoReflect.Descriptor instead.
 func (*TierPass) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{71}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *TierPass) GetTier() Tier {
@@ -7106,7 +7297,7 @@ type ReleaseQuarantineRequest struct {
 
 func (x *ReleaseQuarantineRequest) Reset() {
 	*x = ReleaseQuarantineRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[72]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7118,7 +7309,7 @@ func (x *ReleaseQuarantineRequest) String() string {
 func (*ReleaseQuarantineRequest) ProtoMessage() {}
 
 func (x *ReleaseQuarantineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[72]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7131,7 +7322,7 @@ func (x *ReleaseQuarantineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseQuarantineRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseQuarantineRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{72}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ReleaseQuarantineRequest) GetLibrary() string {
@@ -7163,7 +7354,7 @@ type ReleaseQuarantineResponse struct {
 
 func (x *ReleaseQuarantineResponse) Reset() {
 	*x = ReleaseQuarantineResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[73]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7175,7 +7366,7 @@ func (x *ReleaseQuarantineResponse) String() string {
 func (*ReleaseQuarantineResponse) ProtoMessage() {}
 
 func (x *ReleaseQuarantineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[73]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7188,7 +7379,7 @@ func (x *ReleaseQuarantineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReleaseQuarantineResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseQuarantineResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{73}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{75}
 }
 
 type RepairQuarantineRequest struct {
@@ -7201,7 +7392,7 @@ type RepairQuarantineRequest struct {
 
 func (x *RepairQuarantineRequest) Reset() {
 	*x = RepairQuarantineRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[74]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7213,7 +7404,7 @@ func (x *RepairQuarantineRequest) String() string {
 func (*RepairQuarantineRequest) ProtoMessage() {}
 
 func (x *RepairQuarantineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[74]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7226,7 +7417,7 @@ func (x *RepairQuarantineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepairQuarantineRequest.ProtoReflect.Descriptor instead.
 func (*RepairQuarantineRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{74}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *RepairQuarantineRequest) GetLibrary() string {
@@ -7251,7 +7442,7 @@ type RepairQuarantineResponse struct {
 
 func (x *RepairQuarantineResponse) Reset() {
 	*x = RepairQuarantineResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[75]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7263,7 +7454,7 @@ func (x *RepairQuarantineResponse) String() string {
 func (*RepairQuarantineResponse) ProtoMessage() {}
 
 func (x *RepairQuarantineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[75]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7276,7 +7467,7 @@ func (x *RepairQuarantineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepairQuarantineResponse.ProtoReflect.Descriptor instead.
 func (*RepairQuarantineResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{75}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{77}
 }
 
 type StartSyncRequest struct {
@@ -7287,7 +7478,7 @@ type StartSyncRequest struct {
 
 func (x *StartSyncRequest) Reset() {
 	*x = StartSyncRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[76]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7299,7 +7490,7 @@ func (x *StartSyncRequest) String() string {
 func (*StartSyncRequest) ProtoMessage() {}
 
 func (x *StartSyncRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[76]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7312,7 +7503,7 @@ func (x *StartSyncRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSyncRequest.ProtoReflect.Descriptor instead.
 func (*StartSyncRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{76}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{78}
 }
 
 type StartSyncResponse struct {
@@ -7326,7 +7517,7 @@ type StartSyncResponse struct {
 
 func (x *StartSyncResponse) Reset() {
 	*x = StartSyncResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[77]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7338,7 +7529,7 @@ func (x *StartSyncResponse) String() string {
 func (*StartSyncResponse) ProtoMessage() {}
 
 func (x *StartSyncResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[77]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7351,7 +7542,7 @@ func (x *StartSyncResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartSyncResponse.ProtoReflect.Descriptor instead.
 func (*StartSyncResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{77}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *StartSyncResponse) GetStarted() bool {
@@ -7369,7 +7560,7 @@ type SendTestNotificationRequest struct {
 
 func (x *SendTestNotificationRequest) Reset() {
 	*x = SendTestNotificationRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[78]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7381,7 +7572,7 @@ func (x *SendTestNotificationRequest) String() string {
 func (*SendTestNotificationRequest) ProtoMessage() {}
 
 func (x *SendTestNotificationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[78]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7394,7 +7585,7 @@ func (x *SendTestNotificationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendTestNotificationRequest.ProtoReflect.Descriptor instead.
 func (*SendTestNotificationRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{78}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{80}
 }
 
 type SendTestNotificationResponse struct {
@@ -7405,7 +7596,7 @@ type SendTestNotificationResponse struct {
 
 func (x *SendTestNotificationResponse) Reset() {
 	*x = SendTestNotificationResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[79]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7417,7 +7608,7 @@ func (x *SendTestNotificationResponse) String() string {
 func (*SendTestNotificationResponse) ProtoMessage() {}
 
 func (x *SendTestNotificationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[79]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7430,7 +7621,7 @@ func (x *SendTestNotificationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendTestNotificationResponse.ProtoReflect.Descriptor instead.
 func (*SendTestNotificationResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{79}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{81}
 }
 
 type GetSettingsRequest struct {
@@ -7441,7 +7632,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[80]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7453,7 +7644,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[80]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7466,7 +7657,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{80}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{82}
 }
 
 type GetSettingsResponse struct {
@@ -7478,7 +7669,7 @@ type GetSettingsResponse struct {
 
 func (x *GetSettingsResponse) Reset() {
 	*x = GetSettingsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[81]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7490,7 +7681,7 @@ func (x *GetSettingsResponse) String() string {
 func (*GetSettingsResponse) ProtoMessage() {}
 
 func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[81]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7503,7 +7694,7 @@ func (x *GetSettingsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{81}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *GetSettingsResponse) GetSettings() *Settings {
@@ -7576,7 +7767,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[82]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7588,7 +7779,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[82]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7601,7 +7792,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Settings.ProtoReflect.Descriptor instead.
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{82}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *Settings) GetConfigPath() string {
@@ -7860,7 +8051,7 @@ type OffsiteSettings struct {
 
 func (x *OffsiteSettings) Reset() {
 	*x = OffsiteSettings{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[83]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7872,7 +8063,7 @@ func (x *OffsiteSettings) String() string {
 func (*OffsiteSettings) ProtoMessage() {}
 
 func (x *OffsiteSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[83]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7885,7 +8076,7 @@ func (x *OffsiteSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OffsiteSettings.ProtoReflect.Descriptor instead.
 func (*OffsiteSettings) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{83}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *OffsiteSettings) GetRepository() string {
@@ -7955,7 +8146,7 @@ type ToolPin struct {
 
 func (x *ToolPin) Reset() {
 	*x = ToolPin{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[84]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7967,7 +8158,7 @@ func (x *ToolPin) String() string {
 func (*ToolPin) ProtoMessage() {}
 
 func (x *ToolPin) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[84]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7980,7 +8171,7 @@ func (x *ToolPin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolPin.ProtoReflect.Descriptor instead.
 func (*ToolPin) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{84}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ToolPin) GetBinary() string {
@@ -8006,7 +8197,7 @@ type CreateLoginCodeRequest struct {
 
 func (x *CreateLoginCodeRequest) Reset() {
 	*x = CreateLoginCodeRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[85]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8018,7 +8209,7 @@ func (x *CreateLoginCodeRequest) String() string {
 func (*CreateLoginCodeRequest) ProtoMessage() {}
 
 func (x *CreateLoginCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[85]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8031,7 +8222,7 @@ func (x *CreateLoginCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLoginCodeRequest.ProtoReflect.Descriptor instead.
 func (*CreateLoginCodeRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{85}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *CreateLoginCodeRequest) GetPurpose() LoginCodePurpose {
@@ -8052,7 +8243,7 @@ type CreateLoginCodeResponse struct {
 
 func (x *CreateLoginCodeResponse) Reset() {
 	*x = CreateLoginCodeResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[86]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8064,7 +8255,7 @@ func (x *CreateLoginCodeResponse) String() string {
 func (*CreateLoginCodeResponse) ProtoMessage() {}
 
 func (x *CreateLoginCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[86]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8077,7 +8268,7 @@ func (x *CreateLoginCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateLoginCodeResponse.ProtoReflect.Descriptor instead.
 func (*CreateLoginCodeResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{86}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *CreateLoginCodeResponse) GetCode() string {
@@ -8103,7 +8294,7 @@ type ExchangeLoginCodeRequest struct {
 
 func (x *ExchangeLoginCodeRequest) Reset() {
 	*x = ExchangeLoginCodeRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[87]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8115,7 +8306,7 @@ func (x *ExchangeLoginCodeRequest) String() string {
 func (*ExchangeLoginCodeRequest) ProtoMessage() {}
 
 func (x *ExchangeLoginCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[87]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8128,7 +8319,7 @@ func (x *ExchangeLoginCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeLoginCodeRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeLoginCodeRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{87}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *ExchangeLoginCodeRequest) GetCode() string {
@@ -8146,7 +8337,7 @@ type ExchangeLoginCodeResponse struct {
 
 func (x *ExchangeLoginCodeResponse) Reset() {
 	*x = ExchangeLoginCodeResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[88]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8158,7 +8349,7 @@ func (x *ExchangeLoginCodeResponse) String() string {
 func (*ExchangeLoginCodeResponse) ProtoMessage() {}
 
 func (x *ExchangeLoginCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[88]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8171,7 +8362,7 @@ func (x *ExchangeLoginCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeLoginCodeResponse.ProtoReflect.Descriptor instead.
 func (*ExchangeLoginCodeResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{88}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{90}
 }
 
 type PairDeviceRequest struct {
@@ -8185,7 +8376,7 @@ type PairDeviceRequest struct {
 
 func (x *PairDeviceRequest) Reset() {
 	*x = PairDeviceRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[89]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8197,7 +8388,7 @@ func (x *PairDeviceRequest) String() string {
 func (*PairDeviceRequest) ProtoMessage() {}
 
 func (x *PairDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[89]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8210,7 +8401,7 @@ func (x *PairDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairDeviceRequest.ProtoReflect.Descriptor instead.
 func (*PairDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{89}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *PairDeviceRequest) GetCode() string {
@@ -8238,7 +8429,7 @@ type PairDeviceResponse struct {
 
 func (x *PairDeviceResponse) Reset() {
 	*x = PairDeviceResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[90]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8250,7 +8441,7 @@ func (x *PairDeviceResponse) String() string {
 func (*PairDeviceResponse) ProtoMessage() {}
 
 func (x *PairDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[90]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8263,7 +8454,7 @@ func (x *PairDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairDeviceResponse.ProtoReflect.Descriptor instead.
 func (*PairDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{90}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *PairDeviceResponse) GetDeviceId() string {
@@ -8288,7 +8479,7 @@ type ListDevicesRequest struct {
 
 func (x *ListDevicesRequest) Reset() {
 	*x = ListDevicesRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[91]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8300,7 +8491,7 @@ func (x *ListDevicesRequest) String() string {
 func (*ListDevicesRequest) ProtoMessage() {}
 
 func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[91]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8313,7 +8504,7 @@ func (x *ListDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesRequest.ProtoReflect.Descriptor instead.
 func (*ListDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{91}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{93}
 }
 
 type ListDevicesResponse struct {
@@ -8328,7 +8519,7 @@ type ListDevicesResponse struct {
 
 func (x *ListDevicesResponse) Reset() {
 	*x = ListDevicesResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[92]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8340,7 +8531,7 @@ func (x *ListDevicesResponse) String() string {
 func (*ListDevicesResponse) ProtoMessage() {}
 
 func (x *ListDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[92]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8353,7 +8544,7 @@ func (x *ListDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesResponse.ProtoReflect.Descriptor instead.
 func (*ListDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{92}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *ListDevicesResponse) GetDevices() []*PairedDevice {
@@ -8383,7 +8574,7 @@ type PairedDevice struct {
 
 func (x *PairedDevice) Reset() {
 	*x = PairedDevice{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[93]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8395,7 +8586,7 @@ func (x *PairedDevice) String() string {
 func (*PairedDevice) ProtoMessage() {}
 
 func (x *PairedDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[93]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8408,7 +8599,7 @@ func (x *PairedDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PairedDevice.ProtoReflect.Descriptor instead.
 func (*PairedDevice) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{93}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *PairedDevice) GetId() string {
@@ -8448,7 +8639,7 @@ type RevokeDeviceRequest struct {
 
 func (x *RevokeDeviceRequest) Reset() {
 	*x = RevokeDeviceRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[94]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8460,7 +8651,7 @@ func (x *RevokeDeviceRequest) String() string {
 func (*RevokeDeviceRequest) ProtoMessage() {}
 
 func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[94]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8473,7 +8664,7 @@ func (x *RevokeDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{94}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *RevokeDeviceRequest) GetDeviceId() string {
@@ -8491,7 +8682,7 @@ type RevokeDeviceResponse struct {
 
 func (x *RevokeDeviceResponse) Reset() {
 	*x = RevokeDeviceResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[95]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8503,7 +8694,7 @@ func (x *RevokeDeviceResponse) String() string {
 func (*RevokeDeviceResponse) ProtoMessage() {}
 
 func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[95]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8516,7 +8707,7 @@ func (x *RevokeDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RevokeDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{95}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{97}
 }
 
 type SignOutRequest struct {
@@ -8527,7 +8718,7 @@ type SignOutRequest struct {
 
 func (x *SignOutRequest) Reset() {
 	*x = SignOutRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[96]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8539,7 +8730,7 @@ func (x *SignOutRequest) String() string {
 func (*SignOutRequest) ProtoMessage() {}
 
 func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[96]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8552,7 +8743,7 @@ func (x *SignOutRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutRequest.ProtoReflect.Descriptor instead.
 func (*SignOutRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{96}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{98}
 }
 
 type SignOutResponse struct {
@@ -8563,7 +8754,7 @@ type SignOutResponse struct {
 
 func (x *SignOutResponse) Reset() {
 	*x = SignOutResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[97]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8575,7 +8766,7 @@ func (x *SignOutResponse) String() string {
 func (*SignOutResponse) ProtoMessage() {}
 
 func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[97]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8588,7 +8779,7 @@ func (x *SignOutResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutResponse.ProtoReflect.Descriptor instead.
 func (*SignOutResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{97}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{99}
 }
 
 type SignOutBrowsersRequest struct {
@@ -8599,7 +8790,7 @@ type SignOutBrowsersRequest struct {
 
 func (x *SignOutBrowsersRequest) Reset() {
 	*x = SignOutBrowsersRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[98]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8611,7 +8802,7 @@ func (x *SignOutBrowsersRequest) String() string {
 func (*SignOutBrowsersRequest) ProtoMessage() {}
 
 func (x *SignOutBrowsersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[98]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8624,7 +8815,7 @@ func (x *SignOutBrowsersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutBrowsersRequest.ProtoReflect.Descriptor instead.
 func (*SignOutBrowsersRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{98}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{100}
 }
 
 type SignOutBrowsersResponse struct {
@@ -8637,7 +8828,7 @@ type SignOutBrowsersResponse struct {
 
 func (x *SignOutBrowsersResponse) Reset() {
 	*x = SignOutBrowsersResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[99]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8649,7 +8840,7 @@ func (x *SignOutBrowsersResponse) String() string {
 func (*SignOutBrowsersResponse) ProtoMessage() {}
 
 func (x *SignOutBrowsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[99]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8662,7 +8853,7 @@ func (x *SignOutBrowsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignOutBrowsersResponse.ProtoReflect.Descriptor instead.
 func (*SignOutBrowsersResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{99}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *SignOutBrowsersResponse) GetEnded() int32 {
@@ -8680,7 +8871,7 @@ type ListFileLocationsRequest struct {
 
 func (x *ListFileLocationsRequest) Reset() {
 	*x = ListFileLocationsRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[100]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8692,7 +8883,7 @@ func (x *ListFileLocationsRequest) String() string {
 func (*ListFileLocationsRequest) ProtoMessage() {}
 
 func (x *ListFileLocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[100]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8705,7 +8896,7 @@ func (x *ListFileLocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileLocationsRequest.ProtoReflect.Descriptor instead.
 func (*ListFileLocationsRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{100}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{102}
 }
 
 type ListFileLocationsResponse struct {
@@ -8713,13 +8904,16 @@ type ListFileLocationsResponse struct {
 	Locations []*FileLocation        `protobuf:"bytes,1,rep,name=locations,proto3" json:"locations,omitempty"`
 	// How long deleted items stay in the trash.
 	TrashRetentionSeconds int64 `protobuf:"varint,2,opt,name=trash_retention_seconds,json=trashRetentionSeconds,proto3" json:"trash_retention_seconds,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// Whether an off-site copy, which takes every location, is configured
+	// ([offsite]).
+	Offsite       bool `protobuf:"varint,3,opt,name=offsite,proto3" json:"offsite,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListFileLocationsResponse) Reset() {
 	*x = ListFileLocationsResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[101]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8731,7 +8925,7 @@ func (x *ListFileLocationsResponse) String() string {
 func (*ListFileLocationsResponse) ProtoMessage() {}
 
 func (x *ListFileLocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[101]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8744,7 +8938,7 @@ func (x *ListFileLocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFileLocationsResponse.ProtoReflect.Descriptor instead.
 func (*ListFileLocationsResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{101}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ListFileLocationsResponse) GetLocations() []*FileLocation {
@@ -8761,6 +8955,13 @@ func (x *ListFileLocationsResponse) GetTrashRetentionSeconds() int64 {
 	return 0
 }
 
+func (x *ListFileLocationsResponse) GetOffsite() bool {
+	if x != nil {
+		return x.Offsite
+	}
+	return false
+}
+
 type FileLocation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -8773,14 +8974,17 @@ type FileLocation struct {
 	// agent's origin. Each upload's metadata names its "filename" and its
 	// folder "dir"; the response that finishes it carries the path it was
 	// saved at in the Homecloud-Saved-As header (URL-encoded).
-	UploadPath    string `protobuf:"bytes,4,opt,name=upload_path,json=uploadPath,proto3" json:"upload_path,omitempty"`
+	UploadPath string `protobuf:"bytes,4,opt,name=upload_path,json=uploadPath,proto3" json:"upload_path,omitempty"`
+	// What was in the location at this time is in the off-site copy. Absent
+	// before its first whole copy.
+	OffsiteAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=offsite_at,json=offsiteAt,proto3" json:"offsite_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *FileLocation) Reset() {
 	*x = FileLocation{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[102]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8792,7 +8996,7 @@ func (x *FileLocation) String() string {
 func (*FileLocation) ProtoMessage() {}
 
 func (x *FileLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[102]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8805,7 +9009,7 @@ func (x *FileLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileLocation.ProtoReflect.Descriptor instead.
 func (*FileLocation) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{102}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *FileLocation) GetName() string {
@@ -8836,6 +9040,13 @@ func (x *FileLocation) GetUploadPath() string {
 	return ""
 }
 
+func (x *FileLocation) GetOffsiteAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.OffsiteAt
+	}
+	return nil
+}
+
 type ListFilesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Location      string                 `protobuf:"bytes,1,opt,name=location,proto3" json:"location,omitempty"`
@@ -8846,7 +9057,7 @@ type ListFilesRequest struct {
 
 func (x *ListFilesRequest) Reset() {
 	*x = ListFilesRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[103]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8858,7 +9069,7 @@ func (x *ListFilesRequest) String() string {
 func (*ListFilesRequest) ProtoMessage() {}
 
 func (x *ListFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[103]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8871,7 +9082,7 @@ func (x *ListFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFilesRequest.ProtoReflect.Descriptor instead.
 func (*ListFilesRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{103}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *ListFilesRequest) GetLocation() string {
@@ -8897,7 +9108,7 @@ type ListFilesResponse struct {
 
 func (x *ListFilesResponse) Reset() {
 	*x = ListFilesResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[104]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8909,7 +9120,7 @@ func (x *ListFilesResponse) String() string {
 func (*ListFilesResponse) ProtoMessage() {}
 
 func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[104]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8922,7 +9133,7 @@ func (x *ListFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFilesResponse.ProtoReflect.Descriptor instead.
 func (*ListFilesResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{104}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *ListFilesResponse) GetEntries() []*FileEntry {
@@ -8945,7 +9156,7 @@ type FileEntry struct {
 
 func (x *FileEntry) Reset() {
 	*x = FileEntry{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[105]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8957,7 +9168,7 @@ func (x *FileEntry) String() string {
 func (*FileEntry) ProtoMessage() {}
 
 func (x *FileEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[105]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8970,7 +9181,7 @@ func (x *FileEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FileEntry.ProtoReflect.Descriptor instead.
 func (*FileEntry) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{105}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *FileEntry) GetName() string {
@@ -9013,7 +9224,7 @@ type CreateFolderRequest struct {
 
 func (x *CreateFolderRequest) Reset() {
 	*x = CreateFolderRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[106]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9025,7 +9236,7 @@ func (x *CreateFolderRequest) String() string {
 func (*CreateFolderRequest) ProtoMessage() {}
 
 func (x *CreateFolderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[106]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9038,7 +9249,7 @@ func (x *CreateFolderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderRequest.ProtoReflect.Descriptor instead.
 func (*CreateFolderRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{106}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *CreateFolderRequest) GetLocation() string {
@@ -9070,7 +9281,7 @@ type CreateFolderResponse struct {
 
 func (x *CreateFolderResponse) Reset() {
 	*x = CreateFolderResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[107]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9082,7 +9293,7 @@ func (x *CreateFolderResponse) String() string {
 func (*CreateFolderResponse) ProtoMessage() {}
 
 func (x *CreateFolderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[107]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9095,7 +9306,7 @@ func (x *CreateFolderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateFolderResponse.ProtoReflect.Descriptor instead.
 func (*CreateFolderResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{107}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{109}
 }
 
 type RenameFileRequest struct {
@@ -9109,7 +9320,7 @@ type RenameFileRequest struct {
 
 func (x *RenameFileRequest) Reset() {
 	*x = RenameFileRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[108]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9121,7 +9332,7 @@ func (x *RenameFileRequest) String() string {
 func (*RenameFileRequest) ProtoMessage() {}
 
 func (x *RenameFileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[108]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9134,7 +9345,7 @@ func (x *RenameFileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameFileRequest.ProtoReflect.Descriptor instead.
 func (*RenameFileRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{108}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *RenameFileRequest) GetLocation() string {
@@ -9166,7 +9377,7 @@ type RenameFileResponse struct {
 
 func (x *RenameFileResponse) Reset() {
 	*x = RenameFileResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[109]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9178,7 +9389,7 @@ func (x *RenameFileResponse) String() string {
 func (*RenameFileResponse) ProtoMessage() {}
 
 func (x *RenameFileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[109]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9191,7 +9402,7 @@ func (x *RenameFileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameFileResponse.ProtoReflect.Descriptor instead.
 func (*RenameFileResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{109}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{111}
 }
 
 type MoveFilesRequest struct {
@@ -9206,7 +9417,7 @@ type MoveFilesRequest struct {
 
 func (x *MoveFilesRequest) Reset() {
 	*x = MoveFilesRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[110]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9218,7 +9429,7 @@ func (x *MoveFilesRequest) String() string {
 func (*MoveFilesRequest) ProtoMessage() {}
 
 func (x *MoveFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[110]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9231,7 +9442,7 @@ func (x *MoveFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveFilesRequest.ProtoReflect.Descriptor instead.
 func (*MoveFilesRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{110}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *MoveFilesRequest) GetLocation() string {
@@ -9264,7 +9475,7 @@ type MoveFilesResponse struct {
 
 func (x *MoveFilesResponse) Reset() {
 	*x = MoveFilesResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[111]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9276,7 +9487,7 @@ func (x *MoveFilesResponse) String() string {
 func (*MoveFilesResponse) ProtoMessage() {}
 
 func (x *MoveFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[111]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9289,7 +9500,7 @@ func (x *MoveFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveFilesResponse.ProtoReflect.Descriptor instead.
 func (*MoveFilesResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{111}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *MoveFilesResponse) GetMoved() int32 {
@@ -9309,7 +9520,7 @@ type TrashFilesRequest struct {
 
 func (x *TrashFilesRequest) Reset() {
 	*x = TrashFilesRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[112]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9321,7 +9532,7 @@ func (x *TrashFilesRequest) String() string {
 func (*TrashFilesRequest) ProtoMessage() {}
 
 func (x *TrashFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[112]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9334,7 +9545,7 @@ func (x *TrashFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrashFilesRequest.ProtoReflect.Descriptor instead.
 func (*TrashFilesRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{112}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *TrashFilesRequest) GetLocation() string {
@@ -9360,7 +9571,7 @@ type TrashFilesResponse struct {
 
 func (x *TrashFilesResponse) Reset() {
 	*x = TrashFilesResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[113]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9372,7 +9583,7 @@ func (x *TrashFilesResponse) String() string {
 func (*TrashFilesResponse) ProtoMessage() {}
 
 func (x *TrashFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[113]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9385,7 +9596,7 @@ func (x *TrashFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrashFilesResponse.ProtoReflect.Descriptor instead.
 func (*TrashFilesResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{113}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *TrashFilesResponse) GetTrashed() int32 {
@@ -9404,7 +9615,7 @@ type ListTrashRequest struct {
 
 func (x *ListTrashRequest) Reset() {
 	*x = ListTrashRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[114]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9416,7 +9627,7 @@ func (x *ListTrashRequest) String() string {
 func (*ListTrashRequest) ProtoMessage() {}
 
 func (x *ListTrashRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[114]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9429,7 +9640,7 @@ func (x *ListTrashRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrashRequest.ProtoReflect.Descriptor instead.
 func (*ListTrashRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{114}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *ListTrashRequest) GetLocation() string {
@@ -9448,7 +9659,7 @@ type ListTrashResponse struct {
 
 func (x *ListTrashResponse) Reset() {
 	*x = ListTrashResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[115]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9460,7 +9671,7 @@ func (x *ListTrashResponse) String() string {
 func (*ListTrashResponse) ProtoMessage() {}
 
 func (x *ListTrashResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[115]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9473,7 +9684,7 @@ func (x *ListTrashResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTrashResponse.ProtoReflect.Descriptor instead.
 func (*ListTrashResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{115}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *ListTrashResponse) GetItems() []*TrashItem {
@@ -9498,7 +9709,7 @@ type TrashItem struct {
 
 func (x *TrashItem) Reset() {
 	*x = TrashItem{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[116]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9510,7 +9721,7 @@ func (x *TrashItem) String() string {
 func (*TrashItem) ProtoMessage() {}
 
 func (x *TrashItem) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[116]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9523,7 +9734,7 @@ func (x *TrashItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TrashItem.ProtoReflect.Descriptor instead.
 func (*TrashItem) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{116}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *TrashItem) GetId() string {
@@ -9571,7 +9782,7 @@ type RestoreFilesRequest struct {
 
 func (x *RestoreFilesRequest) Reset() {
 	*x = RestoreFilesRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[117]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9583,7 +9794,7 @@ func (x *RestoreFilesRequest) String() string {
 func (*RestoreFilesRequest) ProtoMessage() {}
 
 func (x *RestoreFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[117]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9596,7 +9807,7 @@ func (x *RestoreFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreFilesRequest.ProtoReflect.Descriptor instead.
 func (*RestoreFilesRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{117}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *RestoreFilesRequest) GetLocation() string {
@@ -9623,7 +9834,7 @@ type RestoreFilesResponse struct {
 
 func (x *RestoreFilesResponse) Reset() {
 	*x = RestoreFilesResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[118]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9635,7 +9846,7 @@ func (x *RestoreFilesResponse) String() string {
 func (*RestoreFilesResponse) ProtoMessage() {}
 
 func (x *RestoreFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[118]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9648,7 +9859,7 @@ func (x *RestoreFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreFilesResponse.ProtoReflect.Descriptor instead.
 func (*RestoreFilesResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{118}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *RestoreFilesResponse) GetPaths() []string {
@@ -9670,7 +9881,7 @@ type GetFileLinkRequest struct {
 
 func (x *GetFileLinkRequest) Reset() {
 	*x = GetFileLinkRequest{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[119]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9682,7 +9893,7 @@ func (x *GetFileLinkRequest) String() string {
 func (*GetFileLinkRequest) ProtoMessage() {}
 
 func (x *GetFileLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[119]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9695,7 +9906,7 @@ func (x *GetFileLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileLinkRequest.ProtoReflect.Descriptor instead.
 func (*GetFileLinkRequest) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{119}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *GetFileLinkRequest) GetLocation() string {
@@ -9729,7 +9940,7 @@ type GetFileLinkResponse struct {
 
 func (x *GetFileLinkResponse) Reset() {
 	*x = GetFileLinkResponse{}
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[120]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9741,7 +9952,7 @@ func (x *GetFileLinkResponse) String() string {
 func (*GetFileLinkResponse) ProtoMessage() {}
 
 func (x *GetFileLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[120]
+	mi := &file_homecloud_agent_v3_agent_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9754,7 +9965,7 @@ func (x *GetFileLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetFileLinkResponse.ProtoReflect.Descriptor instead.
 func (*GetFileLinkResponse) Descriptor() ([]byte, []int) {
-	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{120}
+	return file_homecloud_agent_v3_agent_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *GetFileLinkResponse) GetUrl() string {
@@ -9898,7 +10109,7 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x15next_ledger_backup_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x12nextLedgerBackupAt\x12X\n" +
 	"\x1bnext_iphone_backup_check_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x17nextIphoneBackupCheckAt\x12G\n" +
 	"\x12next_drive_sync_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x0fnextDriveSyncAt\x12B\n" +
-	"\x0fnext_offsite_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextOffsiteAt\"\xe1\x04\n" +
+	"\x0fnext_offsite_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextOffsiteAt\"\xae\x05\n" +
 	"\x03Run\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x129\n" +
@@ -9914,7 +10125,8 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\n" +
 	"drive_sync\x18\n" +
 	" \x01(\v2#.homecloud.agent.v3.DriveSyncReportR\tdriveSync\x12;\n" +
-	"\aoffsite\x18\v \x01(\v2!.homecloud.agent.v3.OffsiteReportR\aoffsite\"\xe1\x01\n" +
+	"\aoffsite\x18\v \x01(\v2!.homecloud.agent.v3.OffsiteReportR\aoffsite\x12K\n" +
+	"\roffsite_files\x18\f \x01(\v2&.homecloud.agent.v3.OffsiteFilesReportR\foffsiteFiles\"\xe1\x01\n" +
 	"\vScrubReport\x12\x1a\n" +
 	"\beligible\x18\x01 \x01(\x03R\beligible\x12\x18\n" +
 	"\achecked\x18\x02 \x01(\x03R\achecked\x12\x16\n" +
@@ -9978,7 +10190,25 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"mismatched\x18\x03 \x01(\x03R\n" +
 	"mismatched\x12\x18\n" +
 	"\aerrored\x18\x04 \x01(\x03R\aerrored\x12\x1a\n" +
-	"\bfailures\x18\x05 \x03(\tR\bfailures\"u\n" +
+	"\bfailures\x18\x05 \x03(\tR\bfailures\"\xa5\x01\n" +
+	"\x12OffsiteFilesReport\x12<\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2\".homecloud.agent.v3.OffsiteOutcomeR\aoutcome\x12;\n" +
+	"\afolders\x18\x02 \x03(\v2!.homecloud.agent.v3.OffsiteFolderR\afolders\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\"\xa6\x02\n" +
+	"\rOffsiteFolder\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1f\n" +
+	"\vsnapshot_id\x18\x02 \x01(\tR\n" +
+	"snapshotId\x12\x1b\n" +
+	"\tfiles_new\x18\x03 \x01(\x03R\bfilesNew\x12#\n" +
+	"\rfiles_changed\x18\x04 \x01(\x03R\ffilesChanged\x12%\n" +
+	"\x0ebytes_uploaded\x18\x05 \x01(\x03R\rbytesUploaded\x12\x1f\n" +
+	"\vtotal_files\x18\x06 \x01(\x03R\n" +
+	"totalFiles\x12\x1f\n" +
+	"\vtotal_bytes\x18\a \x01(\x03R\n" +
+	"totalBytes\x12\x14\n" +
+	"\x05error\x18\b \x01(\tR\x05error\x12\x1f\n" +
+	"\vread_errors\x18\t \x03(\tR\n" +
+	"readErrors\"u\n" +
 	"\x12LedgerBackupReport\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1d\n" +
 	"\n" +
@@ -10390,17 +10620,20 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x16SignOutBrowsersRequest\"/\n" +
 	"\x17SignOutBrowsersResponse\x12\x14\n" +
 	"\x05ended\x18\x01 \x01(\x05R\x05ended\"\x1a\n" +
-	"\x18ListFileLocationsRequest\"\x93\x01\n" +
+	"\x18ListFileLocationsRequest\"\xad\x01\n" +
 	"\x19ListFileLocationsResponse\x12>\n" +
 	"\tlocations\x18\x01 \x03(\v2 .homecloud.agent.v3.FileLocationR\tlocations\x126\n" +
-	"\x17trash_retention_seconds\x18\x02 \x01(\x03R\x15trashRetentionSeconds\"\x80\x01\n" +
+	"\x17trash_retention_seconds\x18\x02 \x01(\x03R\x15trashRetentionSeconds\x12\x18\n" +
+	"\aoffsite\x18\x03 \x01(\bR\aoffsite\"\xbb\x01\n" +
 	"\fFileLocation\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1c\n" +
 	"\tavailable\x18\x02 \x01(\bR\tavailable\x12\x1d\n" +
 	"\n" +
 	"free_bytes\x18\x03 \x01(\x04R\tfreeBytes\x12\x1f\n" +
 	"\vupload_path\x18\x04 \x01(\tR\n" +
-	"uploadPath\"B\n" +
+	"uploadPath\x129\n" +
+	"\n" +
+	"offsite_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\toffsiteAt\"B\n" +
 	"\x10ListFilesRequest\x12\x1a\n" +
 	"\blocation\x18\x01 \x01(\tR\blocation\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\"L\n" +
@@ -10482,7 +10715,7 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x13PHASE_SYNCING_DRIVE\x10\t\x12\x19\n" +
 	"\x15PHASE_UPDATING_VIEWER\x10\n" +
 	"\x12\x19\n" +
-	"\x15PHASE_COPYING_OFFSITE\x10\v*\xb2\x01\n" +
+	"\x15PHASE_COPYING_OFFSITE\x10\v*\xce\x01\n" +
 	"\aRunKind\x12\x18\n" +
 	"\x14RUN_KIND_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eRUN_KIND_CYCLE\x10\x01\x12\x12\n" +
@@ -10490,7 +10723,8 @@ const file_homecloud_agent_v3_agent_proto_rawDesc = "" +
 	"\x16RUN_KIND_LEDGER_BACKUP\x10\x03\x12\x1a\n" +
 	"\x16RUN_KIND_IPHONE_BACKUP\x10\x04\x12\x17\n" +
 	"\x13RUN_KIND_DRIVE_SYNC\x10\x05\x12\x14\n" +
-	"\x10RUN_KIND_OFFSITE\x10\x06*\x8e\x02\n" +
+	"\x10RUN_KIND_OFFSITE\x10\x06\x12\x1a\n" +
+	"\x16RUN_KIND_OFFSITE_FILES\x10\a*\x8e\x02\n" +
 	"\x10DriveSyncOutcome\x12\"\n" +
 	"\x1eDRIVE_SYNC_OUTCOME_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15DRIVE_SYNC_OUTCOME_OK\x10\x01\x12\x1e\n" +
@@ -10668,7 +10902,7 @@ func file_homecloud_agent_v3_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_homecloud_agent_v3_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 19)
-var file_homecloud_agent_v3_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 121)
+var file_homecloud_agent_v3_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 123)
 var file_homecloud_agent_v3_agent_proto_goTypes = []any{
 	(HealthState)(0),                     // 0: homecloud.agent.v3.HealthState
 	(AppleAccountState)(0),               // 1: homecloud.agent.v3.AppleAccountState
@@ -10713,104 +10947,106 @@ var file_homecloud_agent_v3_agent_proto_goTypes = []any{
 	(*DriveSyncReport)(nil),              // 40: homecloud.agent.v3.DriveSyncReport
 	(*OffsiteReport)(nil),                // 41: homecloud.agent.v3.OffsiteReport
 	(*OffsiteSample)(nil),                // 42: homecloud.agent.v3.OffsiteSample
-	(*LedgerBackupReport)(nil),           // 43: homecloud.agent.v3.LedgerBackupReport
-	(*IPhoneBackupReport)(nil),           // 44: homecloud.agent.v3.IPhoneBackupReport
-	(*IPhoneBackup)(nil),                 // 45: homecloud.agent.v3.IPhoneBackup
-	(*IPhoneBackupCopy)(nil),             // 46: homecloud.agent.v3.IPhoneBackupCopy
-	(*CycleReport)(nil),                  // 47: homecloud.agent.v3.CycleReport
-	(*DownloaderCheckpoint)(nil),         // 48: homecloud.agent.v3.DownloaderCheckpoint
-	(*ListRunsRequest)(nil),              // 49: homecloud.agent.v3.ListRunsRequest
-	(*ListRunsResponse)(nil),             // 50: homecloud.agent.v3.ListRunsResponse
-	(*Event)(nil),                        // 51: homecloud.agent.v3.Event
-	(*QuarantineRepairEvent)(nil),        // 52: homecloud.agent.v3.QuarantineRepairEvent
-	(*IPhoneBackupCopyEvent)(nil),        // 53: homecloud.agent.v3.IPhoneBackupCopyEvent
-	(*DriveFileEvent)(nil),               // 54: homecloud.agent.v3.DriveFileEvent
-	(*AssetRef)(nil),                     // 55: homecloud.agent.v3.AssetRef
-	(*RenditionChanged)(nil),             // 56: homecloud.agent.v3.RenditionChanged
-	(*StateChanged)(nil),                 // 57: homecloud.agent.v3.StateChanged
-	(*Quarantined)(nil),                  // 58: homecloud.agent.v3.Quarantined
-	(*QuarantineReleased)(nil),           // 59: homecloud.agent.v3.QuarantineReleased
-	(*RenditionMoved)(nil),               // 60: homecloud.agent.v3.RenditionMoved
-	(*IPhoneBackupChanged)(nil),          // 61: homecloud.agent.v3.IPhoneBackupChanged
-	(*OffsiteMismatch)(nil),              // 62: homecloud.agent.v3.OffsiteMismatch
-	(*DriveHealthChanged)(nil),           // 63: homecloud.agent.v3.DriveHealthChanged
-	(*PhotosActivityChanged)(nil),        // 64: homecloud.agent.v3.PhotosActivityChanged
-	(*ICloudPhotos)(nil),                 // 65: homecloud.agent.v3.ICloudPhotos
-	(*ListEventsRequest)(nil),            // 66: homecloud.agent.v3.ListEventsRequest
-	(*ListEventsResponse)(nil),           // 67: homecloud.agent.v3.ListEventsResponse
-	(*ListAssetsRequest)(nil),            // 68: homecloud.agent.v3.ListAssetsRequest
-	(*CalendarDate)(nil),                 // 69: homecloud.agent.v3.CalendarDate
-	(*ListCaptureMonthsRequest)(nil),     // 70: homecloud.agent.v3.ListCaptureMonthsRequest
-	(*ListCaptureMonthsResponse)(nil),    // 71: homecloud.agent.v3.ListCaptureMonthsResponse
-	(*CaptureMonth)(nil),                 // 72: homecloud.agent.v3.CaptureMonth
-	(*ListAssetsResponse)(nil),           // 73: homecloud.agent.v3.ListAssetsResponse
-	(*LibraryItem)(nil),                  // 74: homecloud.agent.v3.LibraryItem
-	(*GetSafeToDeleteRequest)(nil),       // 75: homecloud.agent.v3.GetSafeToDeleteRequest
-	(*GetSafeToDeleteResponse)(nil),      // 76: homecloud.agent.v3.GetSafeToDeleteResponse
-	(*SafeToDelete)(nil),                 // 77: homecloud.agent.v3.SafeToDelete
-	(*SafeToDeleteMonth)(nil),            // 78: homecloud.agent.v3.SafeToDeleteMonth
-	(*ListSafeToDeleteRequest)(nil),      // 79: homecloud.agent.v3.ListSafeToDeleteRequest
-	(*ListSafeToDeleteResponse)(nil),     // 80: homecloud.agent.v3.ListSafeToDeleteResponse
-	(*SafeToDeleteItem)(nil),             // 81: homecloud.agent.v3.SafeToDeleteItem
-	(*ListQuarantineRequest)(nil),        // 82: homecloud.agent.v3.ListQuarantineRequest
-	(*ListQuarantineResponse)(nil),       // 83: homecloud.agent.v3.ListQuarantineResponse
-	(*QuarantinedAsset)(nil),             // 84: homecloud.agent.v3.QuarantinedAsset
-	(*Failure)(nil),                      // 85: homecloud.agent.v3.Failure
-	(*GetAssetRequest)(nil),              // 86: homecloud.agent.v3.GetAssetRequest
-	(*GetAssetResponse)(nil),             // 87: homecloud.agent.v3.GetAssetResponse
-	(*Asset)(nil),                        // 88: homecloud.agent.v3.Asset
-	(*Rendition)(nil),                    // 89: homecloud.agent.v3.Rendition
-	(*TierPass)(nil),                     // 90: homecloud.agent.v3.TierPass
-	(*ReleaseQuarantineRequest)(nil),     // 91: homecloud.agent.v3.ReleaseQuarantineRequest
-	(*ReleaseQuarantineResponse)(nil),    // 92: homecloud.agent.v3.ReleaseQuarantineResponse
-	(*RepairQuarantineRequest)(nil),      // 93: homecloud.agent.v3.RepairQuarantineRequest
-	(*RepairQuarantineResponse)(nil),     // 94: homecloud.agent.v3.RepairQuarantineResponse
-	(*StartSyncRequest)(nil),             // 95: homecloud.agent.v3.StartSyncRequest
-	(*StartSyncResponse)(nil),            // 96: homecloud.agent.v3.StartSyncResponse
-	(*SendTestNotificationRequest)(nil),  // 97: homecloud.agent.v3.SendTestNotificationRequest
-	(*SendTestNotificationResponse)(nil), // 98: homecloud.agent.v3.SendTestNotificationResponse
-	(*GetSettingsRequest)(nil),           // 99: homecloud.agent.v3.GetSettingsRequest
-	(*GetSettingsResponse)(nil),          // 100: homecloud.agent.v3.GetSettingsResponse
-	(*Settings)(nil),                     // 101: homecloud.agent.v3.Settings
-	(*OffsiteSettings)(nil),              // 102: homecloud.agent.v3.OffsiteSettings
-	(*ToolPin)(nil),                      // 103: homecloud.agent.v3.ToolPin
-	(*CreateLoginCodeRequest)(nil),       // 104: homecloud.agent.v3.CreateLoginCodeRequest
-	(*CreateLoginCodeResponse)(nil),      // 105: homecloud.agent.v3.CreateLoginCodeResponse
-	(*ExchangeLoginCodeRequest)(nil),     // 106: homecloud.agent.v3.ExchangeLoginCodeRequest
-	(*ExchangeLoginCodeResponse)(nil),    // 107: homecloud.agent.v3.ExchangeLoginCodeResponse
-	(*PairDeviceRequest)(nil),            // 108: homecloud.agent.v3.PairDeviceRequest
-	(*PairDeviceResponse)(nil),           // 109: homecloud.agent.v3.PairDeviceResponse
-	(*ListDevicesRequest)(nil),           // 110: homecloud.agent.v3.ListDevicesRequest
-	(*ListDevicesResponse)(nil),          // 111: homecloud.agent.v3.ListDevicesResponse
-	(*PairedDevice)(nil),                 // 112: homecloud.agent.v3.PairedDevice
-	(*RevokeDeviceRequest)(nil),          // 113: homecloud.agent.v3.RevokeDeviceRequest
-	(*RevokeDeviceResponse)(nil),         // 114: homecloud.agent.v3.RevokeDeviceResponse
-	(*SignOutRequest)(nil),               // 115: homecloud.agent.v3.SignOutRequest
-	(*SignOutResponse)(nil),              // 116: homecloud.agent.v3.SignOutResponse
-	(*SignOutBrowsersRequest)(nil),       // 117: homecloud.agent.v3.SignOutBrowsersRequest
-	(*SignOutBrowsersResponse)(nil),      // 118: homecloud.agent.v3.SignOutBrowsersResponse
-	(*ListFileLocationsRequest)(nil),     // 119: homecloud.agent.v3.ListFileLocationsRequest
-	(*ListFileLocationsResponse)(nil),    // 120: homecloud.agent.v3.ListFileLocationsResponse
-	(*FileLocation)(nil),                 // 121: homecloud.agent.v3.FileLocation
-	(*ListFilesRequest)(nil),             // 122: homecloud.agent.v3.ListFilesRequest
-	(*ListFilesResponse)(nil),            // 123: homecloud.agent.v3.ListFilesResponse
-	(*FileEntry)(nil),                    // 124: homecloud.agent.v3.FileEntry
-	(*CreateFolderRequest)(nil),          // 125: homecloud.agent.v3.CreateFolderRequest
-	(*CreateFolderResponse)(nil),         // 126: homecloud.agent.v3.CreateFolderResponse
-	(*RenameFileRequest)(nil),            // 127: homecloud.agent.v3.RenameFileRequest
-	(*RenameFileResponse)(nil),           // 128: homecloud.agent.v3.RenameFileResponse
-	(*MoveFilesRequest)(nil),             // 129: homecloud.agent.v3.MoveFilesRequest
-	(*MoveFilesResponse)(nil),            // 130: homecloud.agent.v3.MoveFilesResponse
-	(*TrashFilesRequest)(nil),            // 131: homecloud.agent.v3.TrashFilesRequest
-	(*TrashFilesResponse)(nil),           // 132: homecloud.agent.v3.TrashFilesResponse
-	(*ListTrashRequest)(nil),             // 133: homecloud.agent.v3.ListTrashRequest
-	(*ListTrashResponse)(nil),            // 134: homecloud.agent.v3.ListTrashResponse
-	(*TrashItem)(nil),                    // 135: homecloud.agent.v3.TrashItem
-	(*RestoreFilesRequest)(nil),          // 136: homecloud.agent.v3.RestoreFilesRequest
-	(*RestoreFilesResponse)(nil),         // 137: homecloud.agent.v3.RestoreFilesResponse
-	(*GetFileLinkRequest)(nil),           // 138: homecloud.agent.v3.GetFileLinkRequest
-	(*GetFileLinkResponse)(nil),          // 139: homecloud.agent.v3.GetFileLinkResponse
-	(*timestamppb.Timestamp)(nil),        // 140: google.protobuf.Timestamp
+	(*OffsiteFilesReport)(nil),           // 43: homecloud.agent.v3.OffsiteFilesReport
+	(*OffsiteFolder)(nil),                // 44: homecloud.agent.v3.OffsiteFolder
+	(*LedgerBackupReport)(nil),           // 45: homecloud.agent.v3.LedgerBackupReport
+	(*IPhoneBackupReport)(nil),           // 46: homecloud.agent.v3.IPhoneBackupReport
+	(*IPhoneBackup)(nil),                 // 47: homecloud.agent.v3.IPhoneBackup
+	(*IPhoneBackupCopy)(nil),             // 48: homecloud.agent.v3.IPhoneBackupCopy
+	(*CycleReport)(nil),                  // 49: homecloud.agent.v3.CycleReport
+	(*DownloaderCheckpoint)(nil),         // 50: homecloud.agent.v3.DownloaderCheckpoint
+	(*ListRunsRequest)(nil),              // 51: homecloud.agent.v3.ListRunsRequest
+	(*ListRunsResponse)(nil),             // 52: homecloud.agent.v3.ListRunsResponse
+	(*Event)(nil),                        // 53: homecloud.agent.v3.Event
+	(*QuarantineRepairEvent)(nil),        // 54: homecloud.agent.v3.QuarantineRepairEvent
+	(*IPhoneBackupCopyEvent)(nil),        // 55: homecloud.agent.v3.IPhoneBackupCopyEvent
+	(*DriveFileEvent)(nil),               // 56: homecloud.agent.v3.DriveFileEvent
+	(*AssetRef)(nil),                     // 57: homecloud.agent.v3.AssetRef
+	(*RenditionChanged)(nil),             // 58: homecloud.agent.v3.RenditionChanged
+	(*StateChanged)(nil),                 // 59: homecloud.agent.v3.StateChanged
+	(*Quarantined)(nil),                  // 60: homecloud.agent.v3.Quarantined
+	(*QuarantineReleased)(nil),           // 61: homecloud.agent.v3.QuarantineReleased
+	(*RenditionMoved)(nil),               // 62: homecloud.agent.v3.RenditionMoved
+	(*IPhoneBackupChanged)(nil),          // 63: homecloud.agent.v3.IPhoneBackupChanged
+	(*OffsiteMismatch)(nil),              // 64: homecloud.agent.v3.OffsiteMismatch
+	(*DriveHealthChanged)(nil),           // 65: homecloud.agent.v3.DriveHealthChanged
+	(*PhotosActivityChanged)(nil),        // 66: homecloud.agent.v3.PhotosActivityChanged
+	(*ICloudPhotos)(nil),                 // 67: homecloud.agent.v3.ICloudPhotos
+	(*ListEventsRequest)(nil),            // 68: homecloud.agent.v3.ListEventsRequest
+	(*ListEventsResponse)(nil),           // 69: homecloud.agent.v3.ListEventsResponse
+	(*ListAssetsRequest)(nil),            // 70: homecloud.agent.v3.ListAssetsRequest
+	(*CalendarDate)(nil),                 // 71: homecloud.agent.v3.CalendarDate
+	(*ListCaptureMonthsRequest)(nil),     // 72: homecloud.agent.v3.ListCaptureMonthsRequest
+	(*ListCaptureMonthsResponse)(nil),    // 73: homecloud.agent.v3.ListCaptureMonthsResponse
+	(*CaptureMonth)(nil),                 // 74: homecloud.agent.v3.CaptureMonth
+	(*ListAssetsResponse)(nil),           // 75: homecloud.agent.v3.ListAssetsResponse
+	(*LibraryItem)(nil),                  // 76: homecloud.agent.v3.LibraryItem
+	(*GetSafeToDeleteRequest)(nil),       // 77: homecloud.agent.v3.GetSafeToDeleteRequest
+	(*GetSafeToDeleteResponse)(nil),      // 78: homecloud.agent.v3.GetSafeToDeleteResponse
+	(*SafeToDelete)(nil),                 // 79: homecloud.agent.v3.SafeToDelete
+	(*SafeToDeleteMonth)(nil),            // 80: homecloud.agent.v3.SafeToDeleteMonth
+	(*ListSafeToDeleteRequest)(nil),      // 81: homecloud.agent.v3.ListSafeToDeleteRequest
+	(*ListSafeToDeleteResponse)(nil),     // 82: homecloud.agent.v3.ListSafeToDeleteResponse
+	(*SafeToDeleteItem)(nil),             // 83: homecloud.agent.v3.SafeToDeleteItem
+	(*ListQuarantineRequest)(nil),        // 84: homecloud.agent.v3.ListQuarantineRequest
+	(*ListQuarantineResponse)(nil),       // 85: homecloud.agent.v3.ListQuarantineResponse
+	(*QuarantinedAsset)(nil),             // 86: homecloud.agent.v3.QuarantinedAsset
+	(*Failure)(nil),                      // 87: homecloud.agent.v3.Failure
+	(*GetAssetRequest)(nil),              // 88: homecloud.agent.v3.GetAssetRequest
+	(*GetAssetResponse)(nil),             // 89: homecloud.agent.v3.GetAssetResponse
+	(*Asset)(nil),                        // 90: homecloud.agent.v3.Asset
+	(*Rendition)(nil),                    // 91: homecloud.agent.v3.Rendition
+	(*TierPass)(nil),                     // 92: homecloud.agent.v3.TierPass
+	(*ReleaseQuarantineRequest)(nil),     // 93: homecloud.agent.v3.ReleaseQuarantineRequest
+	(*ReleaseQuarantineResponse)(nil),    // 94: homecloud.agent.v3.ReleaseQuarantineResponse
+	(*RepairQuarantineRequest)(nil),      // 95: homecloud.agent.v3.RepairQuarantineRequest
+	(*RepairQuarantineResponse)(nil),     // 96: homecloud.agent.v3.RepairQuarantineResponse
+	(*StartSyncRequest)(nil),             // 97: homecloud.agent.v3.StartSyncRequest
+	(*StartSyncResponse)(nil),            // 98: homecloud.agent.v3.StartSyncResponse
+	(*SendTestNotificationRequest)(nil),  // 99: homecloud.agent.v3.SendTestNotificationRequest
+	(*SendTestNotificationResponse)(nil), // 100: homecloud.agent.v3.SendTestNotificationResponse
+	(*GetSettingsRequest)(nil),           // 101: homecloud.agent.v3.GetSettingsRequest
+	(*GetSettingsResponse)(nil),          // 102: homecloud.agent.v3.GetSettingsResponse
+	(*Settings)(nil),                     // 103: homecloud.agent.v3.Settings
+	(*OffsiteSettings)(nil),              // 104: homecloud.agent.v3.OffsiteSettings
+	(*ToolPin)(nil),                      // 105: homecloud.agent.v3.ToolPin
+	(*CreateLoginCodeRequest)(nil),       // 106: homecloud.agent.v3.CreateLoginCodeRequest
+	(*CreateLoginCodeResponse)(nil),      // 107: homecloud.agent.v3.CreateLoginCodeResponse
+	(*ExchangeLoginCodeRequest)(nil),     // 108: homecloud.agent.v3.ExchangeLoginCodeRequest
+	(*ExchangeLoginCodeResponse)(nil),    // 109: homecloud.agent.v3.ExchangeLoginCodeResponse
+	(*PairDeviceRequest)(nil),            // 110: homecloud.agent.v3.PairDeviceRequest
+	(*PairDeviceResponse)(nil),           // 111: homecloud.agent.v3.PairDeviceResponse
+	(*ListDevicesRequest)(nil),           // 112: homecloud.agent.v3.ListDevicesRequest
+	(*ListDevicesResponse)(nil),          // 113: homecloud.agent.v3.ListDevicesResponse
+	(*PairedDevice)(nil),                 // 114: homecloud.agent.v3.PairedDevice
+	(*RevokeDeviceRequest)(nil),          // 115: homecloud.agent.v3.RevokeDeviceRequest
+	(*RevokeDeviceResponse)(nil),         // 116: homecloud.agent.v3.RevokeDeviceResponse
+	(*SignOutRequest)(nil),               // 117: homecloud.agent.v3.SignOutRequest
+	(*SignOutResponse)(nil),              // 118: homecloud.agent.v3.SignOutResponse
+	(*SignOutBrowsersRequest)(nil),       // 119: homecloud.agent.v3.SignOutBrowsersRequest
+	(*SignOutBrowsersResponse)(nil),      // 120: homecloud.agent.v3.SignOutBrowsersResponse
+	(*ListFileLocationsRequest)(nil),     // 121: homecloud.agent.v3.ListFileLocationsRequest
+	(*ListFileLocationsResponse)(nil),    // 122: homecloud.agent.v3.ListFileLocationsResponse
+	(*FileLocation)(nil),                 // 123: homecloud.agent.v3.FileLocation
+	(*ListFilesRequest)(nil),             // 124: homecloud.agent.v3.ListFilesRequest
+	(*ListFilesResponse)(nil),            // 125: homecloud.agent.v3.ListFilesResponse
+	(*FileEntry)(nil),                    // 126: homecloud.agent.v3.FileEntry
+	(*CreateFolderRequest)(nil),          // 127: homecloud.agent.v3.CreateFolderRequest
+	(*CreateFolderResponse)(nil),         // 128: homecloud.agent.v3.CreateFolderResponse
+	(*RenameFileRequest)(nil),            // 129: homecloud.agent.v3.RenameFileRequest
+	(*RenameFileResponse)(nil),           // 130: homecloud.agent.v3.RenameFileResponse
+	(*MoveFilesRequest)(nil),             // 131: homecloud.agent.v3.MoveFilesRequest
+	(*MoveFilesResponse)(nil),            // 132: homecloud.agent.v3.MoveFilesResponse
+	(*TrashFilesRequest)(nil),            // 133: homecloud.agent.v3.TrashFilesRequest
+	(*TrashFilesResponse)(nil),           // 134: homecloud.agent.v3.TrashFilesResponse
+	(*ListTrashRequest)(nil),             // 135: homecloud.agent.v3.ListTrashRequest
+	(*ListTrashResponse)(nil),            // 136: homecloud.agent.v3.ListTrashResponse
+	(*TrashItem)(nil),                    // 137: homecloud.agent.v3.TrashItem
+	(*RestoreFilesRequest)(nil),          // 138: homecloud.agent.v3.RestoreFilesRequest
+	(*RestoreFilesResponse)(nil),         // 139: homecloud.agent.v3.RestoreFilesResponse
+	(*GetFileLinkRequest)(nil),           // 140: homecloud.agent.v3.GetFileLinkRequest
+	(*GetFileLinkResponse)(nil),          // 141: homecloud.agent.v3.GetFileLinkResponse
+	(*timestamppb.Timestamp)(nil),        // 142: google.protobuf.Timestamp
 }
 var file_homecloud_agent_v3_agent_proto_depIdxs = []int32{
 	25,  // 0: homecloud.agent.v3.GetOverviewResponse.overview:type_name -> homecloud.agent.v3.Overview
@@ -10827,14 +11063,14 @@ var file_homecloud_agent_v3_agent_proto_depIdxs = []int32{
 	37,  // 11: homecloud.agent.v3.Overview.last_iphone_backup:type_name -> homecloud.agent.v3.Run
 	37,  // 12: homecloud.agent.v3.Overview.last_drive_sync:type_name -> homecloud.agent.v3.Run
 	27,  // 13: homecloud.agent.v3.Overview.icloud_drive:type_name -> homecloud.agent.v3.ICloudDrive
-	48,  // 14: homecloud.agent.v3.Overview.downloader_checkpoint:type_name -> homecloud.agent.v3.DownloaderCheckpoint
-	65,  // 15: homecloud.agent.v3.Overview.icloud_photos:type_name -> homecloud.agent.v3.ICloudPhotos
+	50,  // 14: homecloud.agent.v3.Overview.downloader_checkpoint:type_name -> homecloud.agent.v3.DownloaderCheckpoint
+	67,  // 15: homecloud.agent.v3.Overview.icloud_photos:type_name -> homecloud.agent.v3.ICloudPhotos
 	26,  // 16: homecloud.agent.v3.Overview.offsite:type_name -> homecloud.agent.v3.Offsite
 	37,  // 17: homecloud.agent.v3.Offsite.last_run:type_name -> homecloud.agent.v3.Run
-	140, // 18: homecloud.agent.v3.Offsite.current_at:type_name -> google.protobuf.Timestamp
-	140, // 19: homecloud.agent.v3.ICloudDrive.signed_in_at:type_name -> google.protobuf.Timestamp
+	142, // 18: homecloud.agent.v3.Offsite.current_at:type_name -> google.protobuf.Timestamp
+	142, // 19: homecloud.agent.v3.ICloudDrive.signed_in_at:type_name -> google.protobuf.Timestamp
 	0,   // 20: homecloud.agent.v3.StorageHealth.state:type_name -> homecloud.agent.v3.HealthState
-	140, // 21: homecloud.agent.v3.StorageHealth.checked_at:type_name -> google.protobuf.Timestamp
+	142, // 21: homecloud.agent.v3.StorageHealth.checked_at:type_name -> google.protobuf.Timestamp
 	29,  // 22: homecloud.agent.v3.StorageHealth.drives:type_name -> homecloud.agent.v3.DriveHealth
 	30,  // 23: homecloud.agent.v3.StorageHealth.arrays:type_name -> homecloud.agent.v3.RaidArray
 	0,   // 24: homecloud.agent.v3.DriveHealth.state:type_name -> homecloud.agent.v3.HealthState
@@ -10842,191 +11078,195 @@ var file_homecloud_agent_v3_agent_proto_depIdxs = []int32{
 	31,  // 26: homecloud.agent.v3.RaidArray.members:type_name -> homecloud.agent.v3.RaidMember
 	1,   // 27: homecloud.agent.v3.AppleAccount.state:type_name -> homecloud.agent.v3.AppleAccountState
 	2,   // 28: homecloud.agent.v3.Activity.phase:type_name -> homecloud.agent.v3.Phase
-	140, // 29: homecloud.agent.v3.Activity.phase_started_at:type_name -> google.protobuf.Timestamp
-	140, // 30: homecloud.agent.v3.Activity.next_cycle_at:type_name -> google.protobuf.Timestamp
-	140, // 31: homecloud.agent.v3.Activity.next_scrub_at:type_name -> google.protobuf.Timestamp
-	140, // 32: homecloud.agent.v3.Activity.next_ledger_backup_at:type_name -> google.protobuf.Timestamp
-	140, // 33: homecloud.agent.v3.Activity.next_iphone_backup_check_at:type_name -> google.protobuf.Timestamp
-	140, // 34: homecloud.agent.v3.Activity.next_drive_sync_at:type_name -> google.protobuf.Timestamp
-	140, // 35: homecloud.agent.v3.Activity.next_offsite_at:type_name -> google.protobuf.Timestamp
-	140, // 36: homecloud.agent.v3.Run.started_at:type_name -> google.protobuf.Timestamp
-	140, // 37: homecloud.agent.v3.Run.finished_at:type_name -> google.protobuf.Timestamp
+	142, // 29: homecloud.agent.v3.Activity.phase_started_at:type_name -> google.protobuf.Timestamp
+	142, // 30: homecloud.agent.v3.Activity.next_cycle_at:type_name -> google.protobuf.Timestamp
+	142, // 31: homecloud.agent.v3.Activity.next_scrub_at:type_name -> google.protobuf.Timestamp
+	142, // 32: homecloud.agent.v3.Activity.next_ledger_backup_at:type_name -> google.protobuf.Timestamp
+	142, // 33: homecloud.agent.v3.Activity.next_iphone_backup_check_at:type_name -> google.protobuf.Timestamp
+	142, // 34: homecloud.agent.v3.Activity.next_drive_sync_at:type_name -> google.protobuf.Timestamp
+	142, // 35: homecloud.agent.v3.Activity.next_offsite_at:type_name -> google.protobuf.Timestamp
+	142, // 36: homecloud.agent.v3.Run.started_at:type_name -> google.protobuf.Timestamp
+	142, // 37: homecloud.agent.v3.Run.finished_at:type_name -> google.protobuf.Timestamp
 	7,   // 38: homecloud.agent.v3.Run.result:type_name -> homecloud.agent.v3.RunResult
-	47,  // 39: homecloud.agent.v3.Run.cycle:type_name -> homecloud.agent.v3.CycleReport
+	49,  // 39: homecloud.agent.v3.Run.cycle:type_name -> homecloud.agent.v3.CycleReport
 	38,  // 40: homecloud.agent.v3.Run.scrub:type_name -> homecloud.agent.v3.ScrubReport
-	43,  // 41: homecloud.agent.v3.Run.ledger_backup:type_name -> homecloud.agent.v3.LedgerBackupReport
-	44,  // 42: homecloud.agent.v3.Run.iphone_backup:type_name -> homecloud.agent.v3.IPhoneBackupReport
+	45,  // 41: homecloud.agent.v3.Run.ledger_backup:type_name -> homecloud.agent.v3.LedgerBackupReport
+	46,  // 42: homecloud.agent.v3.Run.iphone_backup:type_name -> homecloud.agent.v3.IPhoneBackupReport
 	40,  // 43: homecloud.agent.v3.Run.drive_sync:type_name -> homecloud.agent.v3.DriveSyncReport
 	41,  // 44: homecloud.agent.v3.Run.offsite:type_name -> homecloud.agent.v3.OffsiteReport
-	39,  // 45: homecloud.agent.v3.ScrubReport.drive:type_name -> homecloud.agent.v3.DriveScrub
-	4,   // 46: homecloud.agent.v3.DriveSyncReport.outcome:type_name -> homecloud.agent.v3.DriveSyncOutcome
-	5,   // 47: homecloud.agent.v3.OffsiteReport.outcome:type_name -> homecloud.agent.v3.OffsiteOutcome
-	42,  // 48: homecloud.agent.v3.OffsiteReport.sample:type_name -> homecloud.agent.v3.OffsiteSample
-	45,  // 49: homecloud.agent.v3.IPhoneBackupReport.devices:type_name -> homecloud.agent.v3.IPhoneBackup
-	140, // 50: homecloud.agent.v3.IPhoneBackup.completed_at:type_name -> google.protobuf.Timestamp
-	6,   // 51: homecloud.agent.v3.IPhoneBackup.state:type_name -> homecloud.agent.v3.IPhoneBackupState
-	140, // 52: homecloud.agent.v3.IPhoneBackup.last_full_read_at:type_name -> google.protobuf.Timestamp
-	46,  // 53: homecloud.agent.v3.IPhoneBackup.copies:type_name -> homecloud.agent.v3.IPhoneBackupCopy
-	140, // 54: homecloud.agent.v3.IPhoneBackupCopy.completed_at:type_name -> google.protobuf.Timestamp
-	140, // 55: homecloud.agent.v3.IPhoneBackupCopy.verified_at:type_name -> google.protobuf.Timestamp
-	8,   // 56: homecloud.agent.v3.CycleReport.download:type_name -> homecloud.agent.v3.DownloadOutcome
-	48,  // 57: homecloud.agent.v3.CycleReport.checkpoint:type_name -> homecloud.agent.v3.DownloaderCheckpoint
-	3,   // 58: homecloud.agent.v3.ListRunsRequest.kind:type_name -> homecloud.agent.v3.RunKind
-	37,  // 59: homecloud.agent.v3.ListRunsResponse.runs:type_name -> homecloud.agent.v3.Run
-	140, // 60: homecloud.agent.v3.Event.at:type_name -> google.protobuf.Timestamp
-	55,  // 61: homecloud.agent.v3.Event.asset:type_name -> homecloud.agent.v3.AssetRef
-	56,  // 62: homecloud.agent.v3.Event.rendition_changed:type_name -> homecloud.agent.v3.RenditionChanged
-	57,  // 63: homecloud.agent.v3.Event.state_changed:type_name -> homecloud.agent.v3.StateChanged
-	58,  // 64: homecloud.agent.v3.Event.quarantined:type_name -> homecloud.agent.v3.Quarantined
-	59,  // 65: homecloud.agent.v3.Event.quarantine_released:type_name -> homecloud.agent.v3.QuarantineReleased
-	63,  // 66: homecloud.agent.v3.Event.drive_health_changed:type_name -> homecloud.agent.v3.DriveHealthChanged
-	60,  // 67: homecloud.agent.v3.Event.rendition_moved:type_name -> homecloud.agent.v3.RenditionMoved
-	61,  // 68: homecloud.agent.v3.Event.iphone_backup_changed:type_name -> homecloud.agent.v3.IPhoneBackupChanged
-	54,  // 69: homecloud.agent.v3.Event.drive_file:type_name -> homecloud.agent.v3.DriveFileEvent
-	53,  // 70: homecloud.agent.v3.Event.iphone_backup_copy:type_name -> homecloud.agent.v3.IPhoneBackupCopyEvent
-	52,  // 71: homecloud.agent.v3.Event.quarantine_repair:type_name -> homecloud.agent.v3.QuarantineRepairEvent
-	64,  // 72: homecloud.agent.v3.Event.photos_activity_changed:type_name -> homecloud.agent.v3.PhotosActivityChanged
-	62,  // 73: homecloud.agent.v3.Event.offsite_mismatch:type_name -> homecloud.agent.v3.OffsiteMismatch
-	10,  // 74: homecloud.agent.v3.QuarantineRepairEvent.step:type_name -> homecloud.agent.v3.QuarantineRepairStep
-	11,  // 75: homecloud.agent.v3.IPhoneBackupCopyEvent.change:type_name -> homecloud.agent.v3.IPhoneBackupCopyChange
-	140, // 76: homecloud.agent.v3.IPhoneBackupCopyEvent.completed_at:type_name -> google.protobuf.Timestamp
-	12,  // 77: homecloud.agent.v3.DriveFileEvent.change:type_name -> homecloud.agent.v3.DriveFileChange
-	14,  // 78: homecloud.agent.v3.StateChanged.from:type_name -> homecloud.agent.v3.AssetState
-	14,  // 79: homecloud.agent.v3.StateChanged.to:type_name -> homecloud.agent.v3.AssetState
-	15,  // 80: homecloud.agent.v3.Quarantined.tier:type_name -> homecloud.agent.v3.Tier
-	6,   // 81: homecloud.agent.v3.IPhoneBackupChanged.from:type_name -> homecloud.agent.v3.IPhoneBackupState
-	6,   // 82: homecloud.agent.v3.IPhoneBackupChanged.to:type_name -> homecloud.agent.v3.IPhoneBackupState
-	0,   // 83: homecloud.agent.v3.DriveHealthChanged.from:type_name -> homecloud.agent.v3.HealthState
-	0,   // 84: homecloud.agent.v3.DriveHealthChanged.to:type_name -> homecloud.agent.v3.HealthState
-	13,  // 85: homecloud.agent.v3.PhotosActivityChanged.from:type_name -> homecloud.agent.v3.PhotosActivity
-	13,  // 86: homecloud.agent.v3.PhotosActivityChanged.to:type_name -> homecloud.agent.v3.PhotosActivity
-	140, // 87: homecloud.agent.v3.PhotosActivityChanged.newest_added_at:type_name -> google.protobuf.Timestamp
-	140, // 88: homecloud.agent.v3.ICloudPhotos.newest_added_at:type_name -> google.protobuf.Timestamp
-	13,  // 89: homecloud.agent.v3.ICloudPhotos.activity:type_name -> homecloud.agent.v3.PhotosActivity
-	9,   // 90: homecloud.agent.v3.ListEventsRequest.kinds:type_name -> homecloud.agent.v3.EventKind
-	51,  // 91: homecloud.agent.v3.ListEventsResponse.events:type_name -> homecloud.agent.v3.Event
-	16,  // 92: homecloud.agent.v3.ListAssetsRequest.kind:type_name -> homecloud.agent.v3.AssetKind
-	69,  // 93: homecloud.agent.v3.ListAssetsRequest.on_this_day:type_name -> homecloud.agent.v3.CalendarDate
-	140, // 94: homecloud.agent.v3.ListAssetsRequest.taken_before:type_name -> google.protobuf.Timestamp
-	16,  // 95: homecloud.agent.v3.ListCaptureMonthsRequest.kind:type_name -> homecloud.agent.v3.AssetKind
-	72,  // 96: homecloud.agent.v3.ListCaptureMonthsResponse.months:type_name -> homecloud.agent.v3.CaptureMonth
-	74,  // 97: homecloud.agent.v3.ListAssetsResponse.items:type_name -> homecloud.agent.v3.LibraryItem
-	55,  // 98: homecloud.agent.v3.LibraryItem.asset:type_name -> homecloud.agent.v3.AssetRef
-	16,  // 99: homecloud.agent.v3.LibraryItem.kind:type_name -> homecloud.agent.v3.AssetKind
-	140, // 100: homecloud.agent.v3.LibraryItem.created_at:type_name -> google.protobuf.Timestamp
-	14,  // 101: homecloud.agent.v3.LibraryItem.state:type_name -> homecloud.agent.v3.AssetState
-	77,  // 102: homecloud.agent.v3.GetSafeToDeleteResponse.report:type_name -> homecloud.agent.v3.SafeToDelete
-	78,  // 103: homecloud.agent.v3.SafeToDelete.months:type_name -> homecloud.agent.v3.SafeToDeleteMonth
-	81,  // 104: homecloud.agent.v3.ListSafeToDeleteResponse.items:type_name -> homecloud.agent.v3.SafeToDeleteItem
-	74,  // 105: homecloud.agent.v3.SafeToDeleteItem.item:type_name -> homecloud.agent.v3.LibraryItem
-	140, // 106: homecloud.agent.v3.SafeToDeleteItem.added_at:type_name -> google.protobuf.Timestamp
-	84,  // 107: homecloud.agent.v3.ListQuarantineResponse.assets:type_name -> homecloud.agent.v3.QuarantinedAsset
-	55,  // 108: homecloud.agent.v3.QuarantinedAsset.asset:type_name -> homecloud.agent.v3.AssetRef
-	140, // 109: homecloud.agent.v3.QuarantinedAsset.quarantined_at:type_name -> google.protobuf.Timestamp
-	85,  // 110: homecloud.agent.v3.QuarantinedAsset.failures:type_name -> homecloud.agent.v3.Failure
-	140, // 111: homecloud.agent.v3.QuarantinedAsset.repair_requested_at:type_name -> google.protobuf.Timestamp
-	15,  // 112: homecloud.agent.v3.Failure.tier:type_name -> homecloud.agent.v3.Tier
-	140, // 113: homecloud.agent.v3.Failure.set_aside_at:type_name -> google.protobuf.Timestamp
-	88,  // 114: homecloud.agent.v3.GetAssetResponse.asset:type_name -> homecloud.agent.v3.Asset
-	55,  // 115: homecloud.agent.v3.Asset.ref:type_name -> homecloud.agent.v3.AssetRef
-	14,  // 116: homecloud.agent.v3.Asset.state:type_name -> homecloud.agent.v3.AssetState
-	140, // 117: homecloud.agent.v3.Asset.state_changed_at:type_name -> google.protobuf.Timestamp
-	140, // 118: homecloud.agent.v3.Asset.created_at:type_name -> google.protobuf.Timestamp
-	140, // 119: homecloud.agent.v3.Asset.added_at:type_name -> google.protobuf.Timestamp
-	140, // 120: homecloud.agent.v3.Asset.last_seen_at:type_name -> google.protobuf.Timestamp
-	89,  // 121: homecloud.agent.v3.Asset.renditions:type_name -> homecloud.agent.v3.Rendition
-	17,  // 122: homecloud.agent.v3.Rendition.media_type:type_name -> homecloud.agent.v3.MediaType
-	15,  // 123: homecloud.agent.v3.Rendition.required_tiers:type_name -> homecloud.agent.v3.Tier
-	90,  // 124: homecloud.agent.v3.Rendition.passes:type_name -> homecloud.agent.v3.TierPass
-	85,  // 125: homecloud.agent.v3.Rendition.failure:type_name -> homecloud.agent.v3.Failure
-	15,  // 126: homecloud.agent.v3.TierPass.tier:type_name -> homecloud.agent.v3.Tier
-	140, // 127: homecloud.agent.v3.TierPass.at:type_name -> google.protobuf.Timestamp
-	101, // 128: homecloud.agent.v3.GetSettingsResponse.settings:type_name -> homecloud.agent.v3.Settings
-	103, // 129: homecloud.agent.v3.Settings.downloader:type_name -> homecloud.agent.v3.ToolPin
-	103, // 130: homecloud.agent.v3.Settings.video_probe:type_name -> homecloud.agent.v3.ToolPin
-	103, // 131: homecloud.agent.v3.Settings.thumbnailer:type_name -> homecloud.agent.v3.ToolPin
-	102, // 132: homecloud.agent.v3.Settings.offsite:type_name -> homecloud.agent.v3.OffsiteSettings
-	103, // 133: homecloud.agent.v3.OffsiteSettings.restic:type_name -> homecloud.agent.v3.ToolPin
-	103, // 134: homecloud.agent.v3.OffsiteSettings.rclone:type_name -> homecloud.agent.v3.ToolPin
-	18,  // 135: homecloud.agent.v3.CreateLoginCodeRequest.purpose:type_name -> homecloud.agent.v3.LoginCodePurpose
-	140, // 136: homecloud.agent.v3.CreateLoginCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
-	112, // 137: homecloud.agent.v3.ListDevicesResponse.devices:type_name -> homecloud.agent.v3.PairedDevice
-	140, // 138: homecloud.agent.v3.PairedDevice.paired_at:type_name -> google.protobuf.Timestamp
-	140, // 139: homecloud.agent.v3.PairedDevice.last_seen_at:type_name -> google.protobuf.Timestamp
-	121, // 140: homecloud.agent.v3.ListFileLocationsResponse.locations:type_name -> homecloud.agent.v3.FileLocation
-	124, // 141: homecloud.agent.v3.ListFilesResponse.entries:type_name -> homecloud.agent.v3.FileEntry
-	140, // 142: homecloud.agent.v3.FileEntry.modified_at:type_name -> google.protobuf.Timestamp
-	135, // 143: homecloud.agent.v3.ListTrashResponse.items:type_name -> homecloud.agent.v3.TrashItem
-	140, // 144: homecloud.agent.v3.TrashItem.deleted_at:type_name -> google.protobuf.Timestamp
-	19,  // 145: homecloud.agent.v3.AgentService.GetInfo:input_type -> homecloud.agent.v3.GetInfoRequest
-	21,  // 146: homecloud.agent.v3.AgentService.GetOverview:input_type -> homecloud.agent.v3.GetOverviewRequest
-	23,  // 147: homecloud.agent.v3.AgentService.WatchOverview:input_type -> homecloud.agent.v3.WatchOverviewRequest
-	49,  // 148: homecloud.agent.v3.AgentService.ListRuns:input_type -> homecloud.agent.v3.ListRunsRequest
-	66,  // 149: homecloud.agent.v3.AgentService.ListEvents:input_type -> homecloud.agent.v3.ListEventsRequest
-	68,  // 150: homecloud.agent.v3.AgentService.ListAssets:input_type -> homecloud.agent.v3.ListAssetsRequest
-	70,  // 151: homecloud.agent.v3.AgentService.ListCaptureMonths:input_type -> homecloud.agent.v3.ListCaptureMonthsRequest
-	75,  // 152: homecloud.agent.v3.AgentService.GetSafeToDelete:input_type -> homecloud.agent.v3.GetSafeToDeleteRequest
-	79,  // 153: homecloud.agent.v3.AgentService.ListSafeToDelete:input_type -> homecloud.agent.v3.ListSafeToDeleteRequest
-	82,  // 154: homecloud.agent.v3.AgentService.ListQuarantine:input_type -> homecloud.agent.v3.ListQuarantineRequest
-	86,  // 155: homecloud.agent.v3.AgentService.GetAsset:input_type -> homecloud.agent.v3.GetAssetRequest
-	91,  // 156: homecloud.agent.v3.AgentService.ReleaseQuarantine:input_type -> homecloud.agent.v3.ReleaseQuarantineRequest
-	93,  // 157: homecloud.agent.v3.AgentService.RepairQuarantine:input_type -> homecloud.agent.v3.RepairQuarantineRequest
-	95,  // 158: homecloud.agent.v3.AgentService.StartSync:input_type -> homecloud.agent.v3.StartSyncRequest
-	97,  // 159: homecloud.agent.v3.AgentService.SendTestNotification:input_type -> homecloud.agent.v3.SendTestNotificationRequest
-	99,  // 160: homecloud.agent.v3.AgentService.GetSettings:input_type -> homecloud.agent.v3.GetSettingsRequest
-	104, // 161: homecloud.agent.v3.AgentService.CreateLoginCode:input_type -> homecloud.agent.v3.CreateLoginCodeRequest
-	106, // 162: homecloud.agent.v3.AgentService.ExchangeLoginCode:input_type -> homecloud.agent.v3.ExchangeLoginCodeRequest
-	108, // 163: homecloud.agent.v3.AgentService.PairDevice:input_type -> homecloud.agent.v3.PairDeviceRequest
-	110, // 164: homecloud.agent.v3.AgentService.ListDevices:input_type -> homecloud.agent.v3.ListDevicesRequest
-	113, // 165: homecloud.agent.v3.AgentService.RevokeDevice:input_type -> homecloud.agent.v3.RevokeDeviceRequest
-	115, // 166: homecloud.agent.v3.AgentService.SignOut:input_type -> homecloud.agent.v3.SignOutRequest
-	117, // 167: homecloud.agent.v3.AgentService.SignOutBrowsers:input_type -> homecloud.agent.v3.SignOutBrowsersRequest
-	119, // 168: homecloud.agent.v3.AgentService.ListFileLocations:input_type -> homecloud.agent.v3.ListFileLocationsRequest
-	122, // 169: homecloud.agent.v3.AgentService.ListFiles:input_type -> homecloud.agent.v3.ListFilesRequest
-	125, // 170: homecloud.agent.v3.AgentService.CreateFolder:input_type -> homecloud.agent.v3.CreateFolderRequest
-	127, // 171: homecloud.agent.v3.AgentService.RenameFile:input_type -> homecloud.agent.v3.RenameFileRequest
-	129, // 172: homecloud.agent.v3.AgentService.MoveFiles:input_type -> homecloud.agent.v3.MoveFilesRequest
-	131, // 173: homecloud.agent.v3.AgentService.TrashFiles:input_type -> homecloud.agent.v3.TrashFilesRequest
-	133, // 174: homecloud.agent.v3.AgentService.ListTrash:input_type -> homecloud.agent.v3.ListTrashRequest
-	136, // 175: homecloud.agent.v3.AgentService.RestoreFiles:input_type -> homecloud.agent.v3.RestoreFilesRequest
-	138, // 176: homecloud.agent.v3.AgentService.GetFileLink:input_type -> homecloud.agent.v3.GetFileLinkRequest
-	20,  // 177: homecloud.agent.v3.AgentService.GetInfo:output_type -> homecloud.agent.v3.GetInfoResponse
-	22,  // 178: homecloud.agent.v3.AgentService.GetOverview:output_type -> homecloud.agent.v3.GetOverviewResponse
-	24,  // 179: homecloud.agent.v3.AgentService.WatchOverview:output_type -> homecloud.agent.v3.WatchOverviewResponse
-	50,  // 180: homecloud.agent.v3.AgentService.ListRuns:output_type -> homecloud.agent.v3.ListRunsResponse
-	67,  // 181: homecloud.agent.v3.AgentService.ListEvents:output_type -> homecloud.agent.v3.ListEventsResponse
-	73,  // 182: homecloud.agent.v3.AgentService.ListAssets:output_type -> homecloud.agent.v3.ListAssetsResponse
-	71,  // 183: homecloud.agent.v3.AgentService.ListCaptureMonths:output_type -> homecloud.agent.v3.ListCaptureMonthsResponse
-	76,  // 184: homecloud.agent.v3.AgentService.GetSafeToDelete:output_type -> homecloud.agent.v3.GetSafeToDeleteResponse
-	80,  // 185: homecloud.agent.v3.AgentService.ListSafeToDelete:output_type -> homecloud.agent.v3.ListSafeToDeleteResponse
-	83,  // 186: homecloud.agent.v3.AgentService.ListQuarantine:output_type -> homecloud.agent.v3.ListQuarantineResponse
-	87,  // 187: homecloud.agent.v3.AgentService.GetAsset:output_type -> homecloud.agent.v3.GetAssetResponse
-	92,  // 188: homecloud.agent.v3.AgentService.ReleaseQuarantine:output_type -> homecloud.agent.v3.ReleaseQuarantineResponse
-	94,  // 189: homecloud.agent.v3.AgentService.RepairQuarantine:output_type -> homecloud.agent.v3.RepairQuarantineResponse
-	96,  // 190: homecloud.agent.v3.AgentService.StartSync:output_type -> homecloud.agent.v3.StartSyncResponse
-	98,  // 191: homecloud.agent.v3.AgentService.SendTestNotification:output_type -> homecloud.agent.v3.SendTestNotificationResponse
-	100, // 192: homecloud.agent.v3.AgentService.GetSettings:output_type -> homecloud.agent.v3.GetSettingsResponse
-	105, // 193: homecloud.agent.v3.AgentService.CreateLoginCode:output_type -> homecloud.agent.v3.CreateLoginCodeResponse
-	107, // 194: homecloud.agent.v3.AgentService.ExchangeLoginCode:output_type -> homecloud.agent.v3.ExchangeLoginCodeResponse
-	109, // 195: homecloud.agent.v3.AgentService.PairDevice:output_type -> homecloud.agent.v3.PairDeviceResponse
-	111, // 196: homecloud.agent.v3.AgentService.ListDevices:output_type -> homecloud.agent.v3.ListDevicesResponse
-	114, // 197: homecloud.agent.v3.AgentService.RevokeDevice:output_type -> homecloud.agent.v3.RevokeDeviceResponse
-	116, // 198: homecloud.agent.v3.AgentService.SignOut:output_type -> homecloud.agent.v3.SignOutResponse
-	118, // 199: homecloud.agent.v3.AgentService.SignOutBrowsers:output_type -> homecloud.agent.v3.SignOutBrowsersResponse
-	120, // 200: homecloud.agent.v3.AgentService.ListFileLocations:output_type -> homecloud.agent.v3.ListFileLocationsResponse
-	123, // 201: homecloud.agent.v3.AgentService.ListFiles:output_type -> homecloud.agent.v3.ListFilesResponse
-	126, // 202: homecloud.agent.v3.AgentService.CreateFolder:output_type -> homecloud.agent.v3.CreateFolderResponse
-	128, // 203: homecloud.agent.v3.AgentService.RenameFile:output_type -> homecloud.agent.v3.RenameFileResponse
-	130, // 204: homecloud.agent.v3.AgentService.MoveFiles:output_type -> homecloud.agent.v3.MoveFilesResponse
-	132, // 205: homecloud.agent.v3.AgentService.TrashFiles:output_type -> homecloud.agent.v3.TrashFilesResponse
-	134, // 206: homecloud.agent.v3.AgentService.ListTrash:output_type -> homecloud.agent.v3.ListTrashResponse
-	137, // 207: homecloud.agent.v3.AgentService.RestoreFiles:output_type -> homecloud.agent.v3.RestoreFilesResponse
-	139, // 208: homecloud.agent.v3.AgentService.GetFileLink:output_type -> homecloud.agent.v3.GetFileLinkResponse
-	177, // [177:209] is the sub-list for method output_type
-	145, // [145:177] is the sub-list for method input_type
-	145, // [145:145] is the sub-list for extension type_name
-	145, // [145:145] is the sub-list for extension extendee
-	0,   // [0:145] is the sub-list for field type_name
+	43,  // 45: homecloud.agent.v3.Run.offsite_files:type_name -> homecloud.agent.v3.OffsiteFilesReport
+	39,  // 46: homecloud.agent.v3.ScrubReport.drive:type_name -> homecloud.agent.v3.DriveScrub
+	4,   // 47: homecloud.agent.v3.DriveSyncReport.outcome:type_name -> homecloud.agent.v3.DriveSyncOutcome
+	5,   // 48: homecloud.agent.v3.OffsiteReport.outcome:type_name -> homecloud.agent.v3.OffsiteOutcome
+	42,  // 49: homecloud.agent.v3.OffsiteReport.sample:type_name -> homecloud.agent.v3.OffsiteSample
+	5,   // 50: homecloud.agent.v3.OffsiteFilesReport.outcome:type_name -> homecloud.agent.v3.OffsiteOutcome
+	44,  // 51: homecloud.agent.v3.OffsiteFilesReport.folders:type_name -> homecloud.agent.v3.OffsiteFolder
+	47,  // 52: homecloud.agent.v3.IPhoneBackupReport.devices:type_name -> homecloud.agent.v3.IPhoneBackup
+	142, // 53: homecloud.agent.v3.IPhoneBackup.completed_at:type_name -> google.protobuf.Timestamp
+	6,   // 54: homecloud.agent.v3.IPhoneBackup.state:type_name -> homecloud.agent.v3.IPhoneBackupState
+	142, // 55: homecloud.agent.v3.IPhoneBackup.last_full_read_at:type_name -> google.protobuf.Timestamp
+	48,  // 56: homecloud.agent.v3.IPhoneBackup.copies:type_name -> homecloud.agent.v3.IPhoneBackupCopy
+	142, // 57: homecloud.agent.v3.IPhoneBackupCopy.completed_at:type_name -> google.protobuf.Timestamp
+	142, // 58: homecloud.agent.v3.IPhoneBackupCopy.verified_at:type_name -> google.protobuf.Timestamp
+	8,   // 59: homecloud.agent.v3.CycleReport.download:type_name -> homecloud.agent.v3.DownloadOutcome
+	50,  // 60: homecloud.agent.v3.CycleReport.checkpoint:type_name -> homecloud.agent.v3.DownloaderCheckpoint
+	3,   // 61: homecloud.agent.v3.ListRunsRequest.kind:type_name -> homecloud.agent.v3.RunKind
+	37,  // 62: homecloud.agent.v3.ListRunsResponse.runs:type_name -> homecloud.agent.v3.Run
+	142, // 63: homecloud.agent.v3.Event.at:type_name -> google.protobuf.Timestamp
+	57,  // 64: homecloud.agent.v3.Event.asset:type_name -> homecloud.agent.v3.AssetRef
+	58,  // 65: homecloud.agent.v3.Event.rendition_changed:type_name -> homecloud.agent.v3.RenditionChanged
+	59,  // 66: homecloud.agent.v3.Event.state_changed:type_name -> homecloud.agent.v3.StateChanged
+	60,  // 67: homecloud.agent.v3.Event.quarantined:type_name -> homecloud.agent.v3.Quarantined
+	61,  // 68: homecloud.agent.v3.Event.quarantine_released:type_name -> homecloud.agent.v3.QuarantineReleased
+	65,  // 69: homecloud.agent.v3.Event.drive_health_changed:type_name -> homecloud.agent.v3.DriveHealthChanged
+	62,  // 70: homecloud.agent.v3.Event.rendition_moved:type_name -> homecloud.agent.v3.RenditionMoved
+	63,  // 71: homecloud.agent.v3.Event.iphone_backup_changed:type_name -> homecloud.agent.v3.IPhoneBackupChanged
+	56,  // 72: homecloud.agent.v3.Event.drive_file:type_name -> homecloud.agent.v3.DriveFileEvent
+	55,  // 73: homecloud.agent.v3.Event.iphone_backup_copy:type_name -> homecloud.agent.v3.IPhoneBackupCopyEvent
+	54,  // 74: homecloud.agent.v3.Event.quarantine_repair:type_name -> homecloud.agent.v3.QuarantineRepairEvent
+	66,  // 75: homecloud.agent.v3.Event.photos_activity_changed:type_name -> homecloud.agent.v3.PhotosActivityChanged
+	64,  // 76: homecloud.agent.v3.Event.offsite_mismatch:type_name -> homecloud.agent.v3.OffsiteMismatch
+	10,  // 77: homecloud.agent.v3.QuarantineRepairEvent.step:type_name -> homecloud.agent.v3.QuarantineRepairStep
+	11,  // 78: homecloud.agent.v3.IPhoneBackupCopyEvent.change:type_name -> homecloud.agent.v3.IPhoneBackupCopyChange
+	142, // 79: homecloud.agent.v3.IPhoneBackupCopyEvent.completed_at:type_name -> google.protobuf.Timestamp
+	12,  // 80: homecloud.agent.v3.DriveFileEvent.change:type_name -> homecloud.agent.v3.DriveFileChange
+	14,  // 81: homecloud.agent.v3.StateChanged.from:type_name -> homecloud.agent.v3.AssetState
+	14,  // 82: homecloud.agent.v3.StateChanged.to:type_name -> homecloud.agent.v3.AssetState
+	15,  // 83: homecloud.agent.v3.Quarantined.tier:type_name -> homecloud.agent.v3.Tier
+	6,   // 84: homecloud.agent.v3.IPhoneBackupChanged.from:type_name -> homecloud.agent.v3.IPhoneBackupState
+	6,   // 85: homecloud.agent.v3.IPhoneBackupChanged.to:type_name -> homecloud.agent.v3.IPhoneBackupState
+	0,   // 86: homecloud.agent.v3.DriveHealthChanged.from:type_name -> homecloud.agent.v3.HealthState
+	0,   // 87: homecloud.agent.v3.DriveHealthChanged.to:type_name -> homecloud.agent.v3.HealthState
+	13,  // 88: homecloud.agent.v3.PhotosActivityChanged.from:type_name -> homecloud.agent.v3.PhotosActivity
+	13,  // 89: homecloud.agent.v3.PhotosActivityChanged.to:type_name -> homecloud.agent.v3.PhotosActivity
+	142, // 90: homecloud.agent.v3.PhotosActivityChanged.newest_added_at:type_name -> google.protobuf.Timestamp
+	142, // 91: homecloud.agent.v3.ICloudPhotos.newest_added_at:type_name -> google.protobuf.Timestamp
+	13,  // 92: homecloud.agent.v3.ICloudPhotos.activity:type_name -> homecloud.agent.v3.PhotosActivity
+	9,   // 93: homecloud.agent.v3.ListEventsRequest.kinds:type_name -> homecloud.agent.v3.EventKind
+	53,  // 94: homecloud.agent.v3.ListEventsResponse.events:type_name -> homecloud.agent.v3.Event
+	16,  // 95: homecloud.agent.v3.ListAssetsRequest.kind:type_name -> homecloud.agent.v3.AssetKind
+	71,  // 96: homecloud.agent.v3.ListAssetsRequest.on_this_day:type_name -> homecloud.agent.v3.CalendarDate
+	142, // 97: homecloud.agent.v3.ListAssetsRequest.taken_before:type_name -> google.protobuf.Timestamp
+	16,  // 98: homecloud.agent.v3.ListCaptureMonthsRequest.kind:type_name -> homecloud.agent.v3.AssetKind
+	74,  // 99: homecloud.agent.v3.ListCaptureMonthsResponse.months:type_name -> homecloud.agent.v3.CaptureMonth
+	76,  // 100: homecloud.agent.v3.ListAssetsResponse.items:type_name -> homecloud.agent.v3.LibraryItem
+	57,  // 101: homecloud.agent.v3.LibraryItem.asset:type_name -> homecloud.agent.v3.AssetRef
+	16,  // 102: homecloud.agent.v3.LibraryItem.kind:type_name -> homecloud.agent.v3.AssetKind
+	142, // 103: homecloud.agent.v3.LibraryItem.created_at:type_name -> google.protobuf.Timestamp
+	14,  // 104: homecloud.agent.v3.LibraryItem.state:type_name -> homecloud.agent.v3.AssetState
+	79,  // 105: homecloud.agent.v3.GetSafeToDeleteResponse.report:type_name -> homecloud.agent.v3.SafeToDelete
+	80,  // 106: homecloud.agent.v3.SafeToDelete.months:type_name -> homecloud.agent.v3.SafeToDeleteMonth
+	83,  // 107: homecloud.agent.v3.ListSafeToDeleteResponse.items:type_name -> homecloud.agent.v3.SafeToDeleteItem
+	76,  // 108: homecloud.agent.v3.SafeToDeleteItem.item:type_name -> homecloud.agent.v3.LibraryItem
+	142, // 109: homecloud.agent.v3.SafeToDeleteItem.added_at:type_name -> google.protobuf.Timestamp
+	86,  // 110: homecloud.agent.v3.ListQuarantineResponse.assets:type_name -> homecloud.agent.v3.QuarantinedAsset
+	57,  // 111: homecloud.agent.v3.QuarantinedAsset.asset:type_name -> homecloud.agent.v3.AssetRef
+	142, // 112: homecloud.agent.v3.QuarantinedAsset.quarantined_at:type_name -> google.protobuf.Timestamp
+	87,  // 113: homecloud.agent.v3.QuarantinedAsset.failures:type_name -> homecloud.agent.v3.Failure
+	142, // 114: homecloud.agent.v3.QuarantinedAsset.repair_requested_at:type_name -> google.protobuf.Timestamp
+	15,  // 115: homecloud.agent.v3.Failure.tier:type_name -> homecloud.agent.v3.Tier
+	142, // 116: homecloud.agent.v3.Failure.set_aside_at:type_name -> google.protobuf.Timestamp
+	90,  // 117: homecloud.agent.v3.GetAssetResponse.asset:type_name -> homecloud.agent.v3.Asset
+	57,  // 118: homecloud.agent.v3.Asset.ref:type_name -> homecloud.agent.v3.AssetRef
+	14,  // 119: homecloud.agent.v3.Asset.state:type_name -> homecloud.agent.v3.AssetState
+	142, // 120: homecloud.agent.v3.Asset.state_changed_at:type_name -> google.protobuf.Timestamp
+	142, // 121: homecloud.agent.v3.Asset.created_at:type_name -> google.protobuf.Timestamp
+	142, // 122: homecloud.agent.v3.Asset.added_at:type_name -> google.protobuf.Timestamp
+	142, // 123: homecloud.agent.v3.Asset.last_seen_at:type_name -> google.protobuf.Timestamp
+	91,  // 124: homecloud.agent.v3.Asset.renditions:type_name -> homecloud.agent.v3.Rendition
+	17,  // 125: homecloud.agent.v3.Rendition.media_type:type_name -> homecloud.agent.v3.MediaType
+	15,  // 126: homecloud.agent.v3.Rendition.required_tiers:type_name -> homecloud.agent.v3.Tier
+	92,  // 127: homecloud.agent.v3.Rendition.passes:type_name -> homecloud.agent.v3.TierPass
+	87,  // 128: homecloud.agent.v3.Rendition.failure:type_name -> homecloud.agent.v3.Failure
+	15,  // 129: homecloud.agent.v3.TierPass.tier:type_name -> homecloud.agent.v3.Tier
+	142, // 130: homecloud.agent.v3.TierPass.at:type_name -> google.protobuf.Timestamp
+	103, // 131: homecloud.agent.v3.GetSettingsResponse.settings:type_name -> homecloud.agent.v3.Settings
+	105, // 132: homecloud.agent.v3.Settings.downloader:type_name -> homecloud.agent.v3.ToolPin
+	105, // 133: homecloud.agent.v3.Settings.video_probe:type_name -> homecloud.agent.v3.ToolPin
+	105, // 134: homecloud.agent.v3.Settings.thumbnailer:type_name -> homecloud.agent.v3.ToolPin
+	104, // 135: homecloud.agent.v3.Settings.offsite:type_name -> homecloud.agent.v3.OffsiteSettings
+	105, // 136: homecloud.agent.v3.OffsiteSettings.restic:type_name -> homecloud.agent.v3.ToolPin
+	105, // 137: homecloud.agent.v3.OffsiteSettings.rclone:type_name -> homecloud.agent.v3.ToolPin
+	18,  // 138: homecloud.agent.v3.CreateLoginCodeRequest.purpose:type_name -> homecloud.agent.v3.LoginCodePurpose
+	142, // 139: homecloud.agent.v3.CreateLoginCodeResponse.expires_at:type_name -> google.protobuf.Timestamp
+	114, // 140: homecloud.agent.v3.ListDevicesResponse.devices:type_name -> homecloud.agent.v3.PairedDevice
+	142, // 141: homecloud.agent.v3.PairedDevice.paired_at:type_name -> google.protobuf.Timestamp
+	142, // 142: homecloud.agent.v3.PairedDevice.last_seen_at:type_name -> google.protobuf.Timestamp
+	123, // 143: homecloud.agent.v3.ListFileLocationsResponse.locations:type_name -> homecloud.agent.v3.FileLocation
+	142, // 144: homecloud.agent.v3.FileLocation.offsite_at:type_name -> google.protobuf.Timestamp
+	126, // 145: homecloud.agent.v3.ListFilesResponse.entries:type_name -> homecloud.agent.v3.FileEntry
+	142, // 146: homecloud.agent.v3.FileEntry.modified_at:type_name -> google.protobuf.Timestamp
+	137, // 147: homecloud.agent.v3.ListTrashResponse.items:type_name -> homecloud.agent.v3.TrashItem
+	142, // 148: homecloud.agent.v3.TrashItem.deleted_at:type_name -> google.protobuf.Timestamp
+	19,  // 149: homecloud.agent.v3.AgentService.GetInfo:input_type -> homecloud.agent.v3.GetInfoRequest
+	21,  // 150: homecloud.agent.v3.AgentService.GetOverview:input_type -> homecloud.agent.v3.GetOverviewRequest
+	23,  // 151: homecloud.agent.v3.AgentService.WatchOverview:input_type -> homecloud.agent.v3.WatchOverviewRequest
+	51,  // 152: homecloud.agent.v3.AgentService.ListRuns:input_type -> homecloud.agent.v3.ListRunsRequest
+	68,  // 153: homecloud.agent.v3.AgentService.ListEvents:input_type -> homecloud.agent.v3.ListEventsRequest
+	70,  // 154: homecloud.agent.v3.AgentService.ListAssets:input_type -> homecloud.agent.v3.ListAssetsRequest
+	72,  // 155: homecloud.agent.v3.AgentService.ListCaptureMonths:input_type -> homecloud.agent.v3.ListCaptureMonthsRequest
+	77,  // 156: homecloud.agent.v3.AgentService.GetSafeToDelete:input_type -> homecloud.agent.v3.GetSafeToDeleteRequest
+	81,  // 157: homecloud.agent.v3.AgentService.ListSafeToDelete:input_type -> homecloud.agent.v3.ListSafeToDeleteRequest
+	84,  // 158: homecloud.agent.v3.AgentService.ListQuarantine:input_type -> homecloud.agent.v3.ListQuarantineRequest
+	88,  // 159: homecloud.agent.v3.AgentService.GetAsset:input_type -> homecloud.agent.v3.GetAssetRequest
+	93,  // 160: homecloud.agent.v3.AgentService.ReleaseQuarantine:input_type -> homecloud.agent.v3.ReleaseQuarantineRequest
+	95,  // 161: homecloud.agent.v3.AgentService.RepairQuarantine:input_type -> homecloud.agent.v3.RepairQuarantineRequest
+	97,  // 162: homecloud.agent.v3.AgentService.StartSync:input_type -> homecloud.agent.v3.StartSyncRequest
+	99,  // 163: homecloud.agent.v3.AgentService.SendTestNotification:input_type -> homecloud.agent.v3.SendTestNotificationRequest
+	101, // 164: homecloud.agent.v3.AgentService.GetSettings:input_type -> homecloud.agent.v3.GetSettingsRequest
+	106, // 165: homecloud.agent.v3.AgentService.CreateLoginCode:input_type -> homecloud.agent.v3.CreateLoginCodeRequest
+	108, // 166: homecloud.agent.v3.AgentService.ExchangeLoginCode:input_type -> homecloud.agent.v3.ExchangeLoginCodeRequest
+	110, // 167: homecloud.agent.v3.AgentService.PairDevice:input_type -> homecloud.agent.v3.PairDeviceRequest
+	112, // 168: homecloud.agent.v3.AgentService.ListDevices:input_type -> homecloud.agent.v3.ListDevicesRequest
+	115, // 169: homecloud.agent.v3.AgentService.RevokeDevice:input_type -> homecloud.agent.v3.RevokeDeviceRequest
+	117, // 170: homecloud.agent.v3.AgentService.SignOut:input_type -> homecloud.agent.v3.SignOutRequest
+	119, // 171: homecloud.agent.v3.AgentService.SignOutBrowsers:input_type -> homecloud.agent.v3.SignOutBrowsersRequest
+	121, // 172: homecloud.agent.v3.AgentService.ListFileLocations:input_type -> homecloud.agent.v3.ListFileLocationsRequest
+	124, // 173: homecloud.agent.v3.AgentService.ListFiles:input_type -> homecloud.agent.v3.ListFilesRequest
+	127, // 174: homecloud.agent.v3.AgentService.CreateFolder:input_type -> homecloud.agent.v3.CreateFolderRequest
+	129, // 175: homecloud.agent.v3.AgentService.RenameFile:input_type -> homecloud.agent.v3.RenameFileRequest
+	131, // 176: homecloud.agent.v3.AgentService.MoveFiles:input_type -> homecloud.agent.v3.MoveFilesRequest
+	133, // 177: homecloud.agent.v3.AgentService.TrashFiles:input_type -> homecloud.agent.v3.TrashFilesRequest
+	135, // 178: homecloud.agent.v3.AgentService.ListTrash:input_type -> homecloud.agent.v3.ListTrashRequest
+	138, // 179: homecloud.agent.v3.AgentService.RestoreFiles:input_type -> homecloud.agent.v3.RestoreFilesRequest
+	140, // 180: homecloud.agent.v3.AgentService.GetFileLink:input_type -> homecloud.agent.v3.GetFileLinkRequest
+	20,  // 181: homecloud.agent.v3.AgentService.GetInfo:output_type -> homecloud.agent.v3.GetInfoResponse
+	22,  // 182: homecloud.agent.v3.AgentService.GetOverview:output_type -> homecloud.agent.v3.GetOverviewResponse
+	24,  // 183: homecloud.agent.v3.AgentService.WatchOverview:output_type -> homecloud.agent.v3.WatchOverviewResponse
+	52,  // 184: homecloud.agent.v3.AgentService.ListRuns:output_type -> homecloud.agent.v3.ListRunsResponse
+	69,  // 185: homecloud.agent.v3.AgentService.ListEvents:output_type -> homecloud.agent.v3.ListEventsResponse
+	75,  // 186: homecloud.agent.v3.AgentService.ListAssets:output_type -> homecloud.agent.v3.ListAssetsResponse
+	73,  // 187: homecloud.agent.v3.AgentService.ListCaptureMonths:output_type -> homecloud.agent.v3.ListCaptureMonthsResponse
+	78,  // 188: homecloud.agent.v3.AgentService.GetSafeToDelete:output_type -> homecloud.agent.v3.GetSafeToDeleteResponse
+	82,  // 189: homecloud.agent.v3.AgentService.ListSafeToDelete:output_type -> homecloud.agent.v3.ListSafeToDeleteResponse
+	85,  // 190: homecloud.agent.v3.AgentService.ListQuarantine:output_type -> homecloud.agent.v3.ListQuarantineResponse
+	89,  // 191: homecloud.agent.v3.AgentService.GetAsset:output_type -> homecloud.agent.v3.GetAssetResponse
+	94,  // 192: homecloud.agent.v3.AgentService.ReleaseQuarantine:output_type -> homecloud.agent.v3.ReleaseQuarantineResponse
+	96,  // 193: homecloud.agent.v3.AgentService.RepairQuarantine:output_type -> homecloud.agent.v3.RepairQuarantineResponse
+	98,  // 194: homecloud.agent.v3.AgentService.StartSync:output_type -> homecloud.agent.v3.StartSyncResponse
+	100, // 195: homecloud.agent.v3.AgentService.SendTestNotification:output_type -> homecloud.agent.v3.SendTestNotificationResponse
+	102, // 196: homecloud.agent.v3.AgentService.GetSettings:output_type -> homecloud.agent.v3.GetSettingsResponse
+	107, // 197: homecloud.agent.v3.AgentService.CreateLoginCode:output_type -> homecloud.agent.v3.CreateLoginCodeResponse
+	109, // 198: homecloud.agent.v3.AgentService.ExchangeLoginCode:output_type -> homecloud.agent.v3.ExchangeLoginCodeResponse
+	111, // 199: homecloud.agent.v3.AgentService.PairDevice:output_type -> homecloud.agent.v3.PairDeviceResponse
+	113, // 200: homecloud.agent.v3.AgentService.ListDevices:output_type -> homecloud.agent.v3.ListDevicesResponse
+	116, // 201: homecloud.agent.v3.AgentService.RevokeDevice:output_type -> homecloud.agent.v3.RevokeDeviceResponse
+	118, // 202: homecloud.agent.v3.AgentService.SignOut:output_type -> homecloud.agent.v3.SignOutResponse
+	120, // 203: homecloud.agent.v3.AgentService.SignOutBrowsers:output_type -> homecloud.agent.v3.SignOutBrowsersResponse
+	122, // 204: homecloud.agent.v3.AgentService.ListFileLocations:output_type -> homecloud.agent.v3.ListFileLocationsResponse
+	125, // 205: homecloud.agent.v3.AgentService.ListFiles:output_type -> homecloud.agent.v3.ListFilesResponse
+	128, // 206: homecloud.agent.v3.AgentService.CreateFolder:output_type -> homecloud.agent.v3.CreateFolderResponse
+	130, // 207: homecloud.agent.v3.AgentService.RenameFile:output_type -> homecloud.agent.v3.RenameFileResponse
+	132, // 208: homecloud.agent.v3.AgentService.MoveFiles:output_type -> homecloud.agent.v3.MoveFilesResponse
+	134, // 209: homecloud.agent.v3.AgentService.TrashFiles:output_type -> homecloud.agent.v3.TrashFilesResponse
+	136, // 210: homecloud.agent.v3.AgentService.ListTrash:output_type -> homecloud.agent.v3.ListTrashResponse
+	139, // 211: homecloud.agent.v3.AgentService.RestoreFiles:output_type -> homecloud.agent.v3.RestoreFilesResponse
+	141, // 212: homecloud.agent.v3.AgentService.GetFileLink:output_type -> homecloud.agent.v3.GetFileLinkResponse
+	181, // [181:213] is the sub-list for method output_type
+	149, // [149:181] is the sub-list for method input_type
+	149, // [149:149] is the sub-list for extension type_name
+	149, // [149:149] is the sub-list for extension extendee
+	0,   // [0:149] is the sub-list for field type_name
 }
 
 func init() { file_homecloud_agent_v3_agent_proto_init() }
@@ -11035,7 +11275,7 @@ func file_homecloud_agent_v3_agent_proto_init() {
 		return
 	}
 	file_homecloud_agent_v3_agent_proto_msgTypes[10].OneofWrappers = []any{}
-	file_homecloud_agent_v3_agent_proto_msgTypes[32].OneofWrappers = []any{
+	file_homecloud_agent_v3_agent_proto_msgTypes[34].OneofWrappers = []any{
 		(*Event_RenditionChanged)(nil),
 		(*Event_StateChanged)(nil),
 		(*Event_Quarantined)(nil),
@@ -11055,7 +11295,7 @@ func file_homecloud_agent_v3_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_homecloud_agent_v3_agent_proto_rawDesc), len(file_homecloud_agent_v3_agent_proto_rawDesc)),
 			NumEnums:      19,
-			NumMessages:   121,
+			NumMessages:   123,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -298,6 +298,7 @@ The owner wants Google Drive's **Upload** on the phone, saving into a folder of 
 - **Access:** the upload routes accept the same credentials as the API and apply the same rules (a browser session must pass the CSRF check; a device token may upload). Every change is logged with its principal, location and action, never a file name (§8l); there are no alerts.
 - **The page:** `#/files?loc=<location>&path=<folder>` (`view=trash` for the trash), so back and forward walk the folders. Uploads queue one file at a time (a phone's connection carries one file at full speed, and files land in the order chosen) in a store outside React, so they keep going while another folder is shown; leaving the page while one runs asks first. A phone suspends a page soon after its screen locks or Safari leaves the foreground, and the upload with it, unlike an installed app such as Google Drive: while uploads run the page holds a screen wake lock (Screen Wake Lock API, Baseline 2025, iOS Safari 18.4+; the browser drops it while the page is hidden), and an upload cut off without an answer from the agent queues again by itself when the page is shown again (a refusal does not). The page says to keep it open. tus-js-client keeps each file's upload URL in localStorage, so choosing the same file again after a reload resumes it. A file's download and open links are signed when its menu opens, so they are real links the phone's browser follows on the tap itself (Safari blocks a window opened after an await). The desktop app sends its bearer token on uploads and re-reads this PC's agent's token once on a 401; it offers download but not open (it has no browser tab). Verified 2026-10-31 in a phone-sized headless Chromium against the real handlers: 5 B and 30 MB uploads byte-identical, a taken name saved as `demo-a (2).txt`, a 40 MB upload throttled to 2 MB/s paused and resumed under the same upload id with an identical SHA-256, the signed download served as an attachment.
 - **iPhone uploads:** Safari's file picker hands photos from the Photos library over as JPEG and may re-encode videos (reported on Apple's developer forums; to be measured on the owner's iPhone before the page says so). Files chosen through **Browse** (the Files app) arrive unchanged; the Files page says which to use for originals.
+- **Off-site copy:** with `[offsite]` every location is copied (§8n), and the page says as of when (`FileLocation.offsite_at`), or that the files are on this drive only.
 - **Rejected:** Nextcloud, Seafile, File Browser and similar servers (another stack, another sign-in and another Tailscale service to run for one feature); SMB through the iPhone Files app (no resume, needs the share opened to the tailnet on every computer, and offers nothing on the NAS the agent does not); uploads through the Connect API (requests are capped at 1 MiB and are not resumable).
 
 ## 8n. Off-site copy (#2, step 3; owner decision 2026-12-07)
@@ -339,6 +340,17 @@ first recommended (research: NotepadLLM `notes/homecloud/offsite-copy-research.m
   (`offsite_checked_at`, migration 0008, cleared whenever the file's content changes, like the scrub's
   evidence), and one random file of the iPhone backup copy checked longest ago, each streamed through
   SHA-256 and compared with the ledger (the copy's manifest for iPhone files).
+- **The Files folders** (`offsite_files`, right after the archive's run, every `offsite.interval`; #23):
+  one snapshot per `[[files.locations]]`, tagged `homecloud-files`, without the location's
+  `.homecloud/` (unfinished uploads, the trash). A run of its own, because the safe-to-delete list
+  needs a good `offsite` run, and a folder the owner changes at will, on a share that may not be
+  mounted, must not fail it. One snapshot per folder, because restic looks for the previous snapshot
+  of the same paths: a folder added or missing never makes another be read again in full. Bounded by
+  `offsite.max_duration`; a folder that cannot be read whole fails the run, which alerts and is tried
+  again next cycle, after the others were copied. The archive's `check` reads the whole repository,
+  these packs included; nothing records a file's SHA-256 here, so none is sampled. There is no
+  per-folder switch: every folder is copied. A location's path may hold no pattern character, as
+  above.
 - **A long first upload:** a run that reaches `max_duration` is stopped and recorded as `incomplete`
   (an `error`, so the next cycle runs it again) with restic's last progress report (asked for once a
   minute, `RESTIC_PROGRESS_FPS`). restic writes its index every 10 minutes (`indexMaxAge`) and finds
@@ -354,7 +366,8 @@ first recommended (research: NotepadLLM `notes/homecloud/offsite-copy-research.m
   a summary with `num_errors` 1 for *any* failure (a missing repository, a wrong password:
   `cmd_check.go`), so only its "repository contains errors" end counts as damage.
 - **API and app:** `Overview.offsite` (last run, when the copy was last current, what it holds,
-  stale), `Activity.next_offsite_at`, run kind `offsite` with `OffsiteReport`, event
+  stale), `Activity.next_offsite_at`, run kinds `offsite` with `OffsiteReport` and `offsite_files`
+  with `OffsiteFilesReport`, event
   `OFFSITE_MISMATCH`, `Settings.offsite`; an Overview card and banners (damaged, out of date, not set
   up, wrong password), an Activity tab, and a Settings group.
 - **Doctor** checks the pins and that the state folder is private, and reports a missing password or

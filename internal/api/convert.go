@@ -151,6 +151,8 @@ func runToProto(r ledger.Run) (*agentv3.Run, error) {
 		out.DriveSync, err = driveSyncToProto(r.Detail)
 	case app.OffsiteRunKind:
 		out.Offsite, err = offsiteToProto(r.Detail)
+	case app.OffsiteFilesRunKind:
+		out.OffsiteFiles, err = offsiteFilesToProto(r.Detail)
 	default:
 		err = fmt.Errorf("unknown run kind %q", r.Kind)
 	}
@@ -168,6 +170,7 @@ var runKinds = map[agentv3.RunKind]string{
 	agentv3.RunKind_RUN_KIND_IPHONE_BACKUP: app.IPhoneBackupRunKind,
 	agentv3.RunKind_RUN_KIND_DRIVE_SYNC:    app.DriveSyncRunKind,
 	agentv3.RunKind_RUN_KIND_OFFSITE:       app.OffsiteRunKind,
+	agentv3.RunKind_RUN_KIND_OFFSITE_FILES: app.OffsiteFilesRunKind,
 }
 
 func scrubToProto(detail string) (*agentv3.ScrubReport, error) {
@@ -312,6 +315,27 @@ func offsiteToProto(detail string) (*agentv3.OffsiteReport, error) {
 		},
 		Error: rep.Error, PercentDone: rep.PercentDone, BytesDone: clampInt64(rep.BytesDone),
 	}, nil
+}
+
+func offsiteFilesToProto(detail string) (*agentv3.OffsiteFilesReport, error) {
+	rep, err := app.ParseOffsiteFilesReport(detail)
+	if err != nil {
+		return nil, err
+	}
+	outcome, err := lookup(offsiteOutcomes, rep.Outcome, "off-site outcome")
+	if err != nil {
+		return nil, err
+	}
+	out := &agentv3.OffsiteFilesReport{Outcome: outcome, Error: rep.Error}
+	for _, f := range rep.Folders {
+		out.Folders = append(out.Folders, &agentv3.OffsiteFolder{
+			Name: f.Name, SnapshotId: f.SnapshotID,
+			FilesNew: clampInt64(f.FilesNew), FilesChanged: clampInt64(f.FilesChanged), BytesUploaded: clampInt64(f.BytesUploaded),
+			TotalFiles: clampInt64(f.TotalFiles), TotalBytes: clampInt64(f.TotalBytes),
+			Error: f.Error, ReadErrors: f.ReadErrors,
+		})
+	}
+	return out, nil
 }
 
 func cycleToProto(detail string) (*agentv3.CycleReport, error) {

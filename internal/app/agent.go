@@ -185,6 +185,8 @@ func (a *Agent) CloseInterrupted(ctx context.Context) error {
 			detail = DriveSyncReport{Outcome: DriveOutcomeError, Error: interruptedError}
 		case OffsiteRunKind:
 			detail = OffsiteReport{Outcome: OffsiteOutcomeError, Error: interruptedError}
+		case OffsiteFilesRunKind:
+			detail = OffsiteFilesReport{Outcome: OffsiteOutcomeError, Error: interruptedError}
 		default:
 			return fmt.Errorf("run %d has unknown kind %q", r.ID, r.Kind)
 		}

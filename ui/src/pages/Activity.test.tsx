@@ -229,7 +229,31 @@ describe("Activity", () => {
                       },
                     },
                   ]
-                : [],
+                : req.kind === RunKind.OFFSITE_FILES
+                  ? [
+                      {
+                        id: 24n,
+                        kind: "offsite_files",
+                        result: RunResult.FAILED,
+                        startedAt: { seconds: 1_790_300_000n },
+                        finishedAt: { seconds: 1_790_300_100n },
+                        offsiteFiles: {
+                          outcome: OffsiteOutcome.ERROR,
+                          error: "1 of 2 folders not copied in full",
+                          folders: [
+                            {
+                              name: "Uploads",
+                              bytesUploaded: 3n * 1024n ** 2n,
+                              filesNew: 6n,
+                              filesChanged: 1n,
+                              totalFiles: 77n,
+                            },
+                            { name: "Videos", error: "the folder cannot be opened" },
+                          ],
+                        },
+                      },
+                    ]
+                  : [],
           }),
       });
     });
@@ -250,6 +274,12 @@ describe("Activity", () => {
     expect(screen.getByText("Uploading")).toBeInTheDocument();
     expect(screen.getByText(/the upload took longer than the limit/)).toBeInTheDocument();
     expect(screen.getByText("50% · 2 GiB of 4 GiB")).toBeInTheDocument();
+    // The Files folders have a table of their own, which names the folder that failed.
+    expect(screen.getByRole("heading", { name: "Files folders" })).toBeInTheDocument();
+    expect(await screen.findByText("3 MiB")).toBeInTheDocument();
+    expect(screen.getByText("7")).toBeInTheDocument();
+    expect(screen.getByText("77")).toBeInTheDocument();
+    expect(screen.getByText("Videos: the folder cannot be opened")).toBeInTheDocument();
   });
 
   it("describes off-site copy mismatches", async () => {

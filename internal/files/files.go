@@ -112,6 +112,7 @@ func New(cfg config.Files, diskFree func(path string) (uint64, error), now func(
 // Location is a configured location and whether its folder can be opened.
 type Location struct {
 	Name      string
+	Path      string
 	Available bool
 	// Free is the free space on its volume, when available.
 	Free uint64
@@ -124,7 +125,7 @@ func (s *Service) TrashRetention() time.Duration { return s.trashRetention }
 func (s *Service) Locations() []Location {
 	out := make([]Location, 0, len(s.locations))
 	for _, l := range s.locations {
-		loc := Location{Name: l.Name}
+		loc := Location{Name: l.Name, Path: l.Path}
 		if free, err := s.diskFree(l.Path); err == nil {
 			if info, statErr := os.Stat(l.Path); statErr == nil && info.IsDir() {
 				loc.Available, loc.Free = true, free

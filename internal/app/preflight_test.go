@@ -66,7 +66,7 @@ func TestCloseInterruptedRuns(t *testing.T) {
 	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
 	agent, _ := newTestAgent(t, fixture(t, false), "0", &clock)
 	ctx := context.Background()
-	for _, kind := range []string{CycleRunKind, ScrubRunKind, LedgerBackupRunKind} {
+	for _, kind := range []string{CycleRunKind, ScrubRunKind, LedgerBackupRunKind, OffsiteFilesRunKind} {
 		if _, err := agent.db.StartRun(ctx, kind, clock); err != nil {
 			t.Fatal(err)
 		}
@@ -84,6 +84,10 @@ func TestCloseInterruptedRuns(t *testing.T) {
 	scrub, err := ParseScrubReport(lastRun(t, agent, ScrubRunKind).Detail)
 	if err != nil || scrub.Error == "" {
 		t.Fatalf("scrub report = %+v, %v", scrub, err)
+	}
+	offsiteFiles, err := ParseOffsiteFilesReport(lastRun(t, agent, OffsiteFilesRunKind).Detail)
+	if err != nil || offsiteFiles.Outcome != OffsiteOutcomeError || offsiteFiles.Error != interruptedError {
+		t.Fatalf("off-site files report = %+v, %v", offsiteFiles, err)
 	}
 	backup, err := ParseLedgerBackupReport(lastRun(t, agent, LedgerBackupRunKind).Detail)
 	if err != nil || backup.Error == "" {

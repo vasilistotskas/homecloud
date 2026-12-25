@@ -271,7 +271,7 @@ func TestOffsiteReportsRepositoryDamage(t *testing.T) {
 		t.Fatalf("damaged repository: %+v, alerts %q", rep, n.titles())
 	}
 	// A run that found damage does not make the copy current.
-	if since, err := OffsiteFreshSince(ctx, agent.db); err != nil || !since.Equal(clock.Add(-25*time.Hour)) {
+	if since, err := OffsiteFreshSince(ctx, agent.db, OffsiteRunKind); err != nil || !since.Equal(clock.Add(-25*time.Hour)) {
 		t.Fatalf("fresh since %v, %v; want the run before the damage", since, err)
 	}
 }
@@ -360,7 +360,7 @@ func TestOffsiteSampleNotRestoredFailsTheRun(t *testing.T) {
 	if last, err := agent.db.LastCompletedRun(ctx, OffsiteRunKind); err != nil || last.ID == run.ID {
 		t.Fatalf("the failed run counts as completed: %+v, %v", last, err)
 	}
-	if since, err := OffsiteFreshSince(ctx, agent.db); err != nil || !since.Equal(good) {
+	if since, err := OffsiteFreshSince(ctx, agent.db, OffsiteRunKind); err != nil || !since.Equal(good) {
 		t.Fatalf("fresh since %v, %v; want %v", since, err, good)
 	}
 }
@@ -410,7 +410,7 @@ func TestOffsiteAlertsWhenStale(t *testing.T) {
 	if !slices.Contains(n.titles(), stale) {
 		t.Fatalf("no stale alert after 73h without a copy: %q", n.titles())
 	}
-	since, err := OffsiteFreshSince(ctx, agent.db)
+	since, err := OffsiteFreshSince(ctx, agent.db, OffsiteRunKind)
 	if err != nil || !since.Equal(time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)) {
 		t.Fatalf("fresh since %v, %v; want the first run's start", since, err)
 	}
@@ -493,7 +493,7 @@ func fakeOffsiteAgent(t *testing.T, clock *time.Time) (*Agent, *recordingNotifie
 	repo := restic.Repo{Binary: exe, Repository: filepath.Join(dir, "repo"), PasswordFile: filepath.Join(dir, "password"), CacheDir: dir}
 	agent.cfg.Offsite = config.Offsite{
 		Repository: repo.Repository, ResticBinary: exe, ResticVersion: "0.20.0",
-		Interval: config.Duration(24 * time.Hour), MaxDuration: config.Duration(2 * time.Second),
+		Interval: config.Duration(24 * time.Hour), MaxDuration: config.Duration(10 * time.Second),
 		ReadParts: 1, SampleFiles: 1, StaleAfter: config.Duration(72 * time.Hour),
 	}
 	agent.offsiteRepo = func() (restic.Repo, error) { return repo, nil }
@@ -509,12 +509,12 @@ func TestOffsiteHangingCheckIsStopped(t *testing.T) {
 	if err := agent.maintain(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if took := time.Since(began); took > 30*time.Second {
+	if took := time.Since(began); took > 50*time.Second {
 		t.Fatalf("maintenance took %s: the check was not stopped", took)
 	}
 	run, rep := lastRun(t, agent, OffsiteRunKind), offsiteReport(t, agent)
 	if *run.OK || rep.Outcome != OffsiteOutcomeError || rep.SnapshotID != "abc" ||
-		!strings.HasPrefix(rep.Error, "checking the copy took longer than offsite.max_duration (2s): raise it, or raise offsite.read_parts") ||
+		!strings.HasPrefix(rep.Error, "checking the copy took longer than offsite.max_duration (10s): raise it, or raise offsite.read_parts") ||
 		!slices.Contains(n.titles(), "homecloud: off-site copy failed") {
 		t.Fatalf("ok=%v %+v, alerts %q", *run.OK, rep, n.titles())
 	}

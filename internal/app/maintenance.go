@@ -88,7 +88,7 @@ func ParseLedgerBackupReport(detail string) (LedgerBackupReport, error) {
 // iPhone backup check and the off-site copy when they are due. Each is a run
 // of its own kind, so the schedules survive agent restarts. The off-site copy
 // comes last, so its snapshot holds what the others just archived and the
-// ledger backup just written.
+// ledger backup just written; the Files folders follow the archive.
 func (a *Agent) maintain(ctx context.Context) error {
 	every := MaintenanceEvery(a.cfg)
 	_, driveErr := a.runIfDue(ctx, DriveSyncRunKind, every[DriveSyncRunKind], PhaseSyncingDrive, a.syncDrive)
@@ -102,7 +102,16 @@ func (a *Agent) maintain(ctx context.Context) error {
 		copied, offsiteErr = a.runIfDue(ctx, OffsiteRunKind, every[OffsiteRunKind], PhaseCopyingOffsite, a.copyOffsite)
 		errs = append(errs, offsiteErr)
 		// Once the run is recorded: one that just completed dates the copy.
-		a.alertOffsiteStale(ctx)
+		a.alertOffsiteStale(ctx, OffsiteRunKind, alertOffsiteStale, "homecloud: off-site copy is out of date",
+			fmt.Sprintf("The off-site copy has had no complete, checked snapshot for more than %s. "+
+				"Keep everything in iCloud until it is current again. The app shows why.", a.cfg.Offsite.StaleAfter.Std()))
+	}
+	if filesEvery, ok := every[OffsiteFilesRunKind]; ok {
+		_, filesErr := a.runIfDue(ctx, OffsiteFilesRunKind, filesEvery, PhaseCopyingOffsite, a.copyOffsiteFiles)
+		errs = append(errs, filesErr)
+		a.alertOffsiteStale(ctx, OffsiteFilesRunKind, alertOffsiteFilesStale, "homecloud: off-site copy of the Files folders is out of date",
+			fmt.Sprintf("The folders of the Files page had no complete off-site copy for more than %s. "+
+				"Keep what you uploaded on the device it came from until they do. The app shows why.", a.cfg.Offsite.StaleAfter.Std()))
 	}
 	// Both can take items off the list, or put them on it.
 	if (scrubbed || copied) && a.checkArchive() == nil {

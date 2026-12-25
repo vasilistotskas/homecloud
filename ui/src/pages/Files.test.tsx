@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { timestampFromDate } from "@bufbuild/protobuf/wkt";
+import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { App } from "../app/App";
 import { navigate } from "../app/router";
-import { formatBytes } from "../format";
+import { formatBytes, formatWhen } from "../format";
 import {
   AgentService,
   FileEntrySchema,
@@ -39,7 +39,11 @@ interface Calls {
 
 function agent(
   calls: Calls,
-  opts: { locations?: { name: string; available: boolean }[]; createError?: ConnectError } = {},
+  opts: {
+    locations?: { name: string; available: boolean; offsiteAt?: Timestamp }[];
+    offsite?: boolean;
+    createError?: ConnectError;
+  } = {},
 ) {
   const locations = opts.locations ?? [
     { name: "Uploads", available: true },
@@ -59,6 +63,7 @@ function agent(
             uploadPath: `/files/uploads/${l.name}/`,
           })),
           trashRetentionSeconds: month,
+          offsite: opts.offsite ?? false,
         }),
       listFiles: (req) => {
         calls.listed.push(`${req.location}:${req.path}`);
@@ -113,6 +118,23 @@ describe("Files", () => {
     expect(await screen.findByText("IMG_0001.HEIC")).toBeInTheDocument();
     expect(calls.listed).toContain("Uploads:Phone");
     expect(window.location.hash).toBe("#/files?loc=Uploads&path=Phone");
+  });
+
+  it.each([
+    [false, undefined, "These files are on this drive only: no off-site copy is set up."],
+    [true, undefined, "Not in the off-site copy yet. Its next run takes these files."],
+    [
+      true,
+      new Date(2026, 9, 30, 12),
+      `In the off-site copy as of ${formatWhen(new Date(2026, 9, 30, 12))}. Newer files follow with its next run.`,
+    ],
+  ])("says whether its files have a second copy (off-site %s, copied %s)", async (offsite, at, text) => {
+    navigate("/files");
+    const locations = [
+      { name: "Uploads", available: true, offsiteAt: at === undefined ? undefined : timestampFromDate(at) },
+    ];
+    render(<App transport={agent(newCalls(), { locations, offsite })} platform={testPlatform()} />);
+    expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
   it("creates a folder where it is, and shows the agent's reason when it refuses", async () => {

@@ -145,6 +145,7 @@ export function FilesPage() {
             </Dropdown>
             {current.available && <Caption1 className={styles.meta}>{formatBytes(current.freeBytes)} free</Caption1>}
           </div>
+          <Caption1 className={styles.meta}>{offsiteLine(current, locations.data?.offsite === true)}</Caption1>
           {!current.available ? (
             <MessageBar intent="warning">
               <MessageBarBody>
@@ -166,6 +167,17 @@ export function FilesPage() {
       )}
     </Page>
   );
+}
+
+/** Whether a location's files have a second copy, and as of when. */
+function offsiteLine(location: FileLocation, offsite: boolean): string {
+  if (!offsite) {
+    return "These files are on this drive only: no off-site copy is set up.";
+  }
+  const at = toDate(location.offsiteAt);
+  return at === undefined
+    ? "Not in the off-site copy yet. Its next run takes these files."
+    : `In the off-site copy as of ${formatWhen(at)}. Newer files follow with its next run.`;
 }
 
 function days(seconds: bigint): number {

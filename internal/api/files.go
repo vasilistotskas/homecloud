@@ -8,19 +8,26 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv3 "github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3"
+	"github.com/vasilistotskas/homecloud/internal/app"
 	"github.com/vasilistotskas/homecloud/internal/files"
 )
 
 // ListFileLocations implements AgentService.
-func (s *Service) ListFileLocations(context.Context, *agentv3.ListFileLocationsRequest) (*agentv3.ListFileLocationsResponse, error) {
+func (s *Service) ListFileLocations(ctx context.Context, _ *agentv3.ListFileLocationsRequest) (*agentv3.ListFileLocationsResponse, error) {
 	locs := s.files.Locations()
+	copied, err := app.OffsiteFoldersAt(ctx, s.db)
+	if err != nil {
+		return nil, internal(err)
+	}
 	res := &agentv3.ListFileLocationsResponse{
+		Offsite:               s.cfg.Offsite.Enabled(),
 		Locations:             make([]*agentv3.FileLocation, len(locs)),
 		TrashRetentionSeconds: int64(s.files.TrashRetention().Seconds()),
 	}
 	for i, l := range locs {
 		res.Locations[i] = &agentv3.FileLocation{
 			Name: l.Name, Available: l.Available, FreeBytes: l.Free, UploadPath: files.UploadPath(l.Name),
+			OffsiteAt: optionalTime(copied[l.Path]),
 		}
 	}
 	return res, nil

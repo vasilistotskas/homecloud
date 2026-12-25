@@ -10,10 +10,12 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 
 	agentv3 "github.com/vasilistotskas/homecloud/gen/homecloud/agent/v3"
+	"github.com/vasilistotskas/homecloud/internal/app"
 )
 
 // tus sends one tus 1.0 request with the agent token unless hdr sets
@@ -253,5 +255,33 @@ func TestFilesManage(t *testing.T) {
 	locs, err := c.ListFileLocations(ctx, &agentv3.ListFileLocationsRequest{})
 	if err != nil || locs.GetLocations()[0].GetAvailable() {
 		t.Fatalf("missing location listed as available: %v, %v", locs, err)
+	}
+}
+
+// The Files page learns since when each location is in the off-site copy.
+func TestFileLocationsSayWhenCopiedOffsite(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	locations := func() *agentv3.ListFileLocationsResponse {
+		t.Helper()
+		res, err := e.client.ListFileLocations(ctx, &agentv3.ListFileLocationsRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := locations(); res.GetOffsite() || res.GetLocations()[0].GetOffsiteAt() != nil {
+		t.Fatalf("without an off-site copy: %v", res)
+	}
+	id, err := e.db.StartRun(ctx, app.OffsiteFilesRunKind, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := app.OffsiteFilesReport{Outcome: app.OffsiteOutcomeOK, Folders: []app.OffsiteFolder{{Name: "Uploads", Path: e.files}}}
+	if err := e.db.FinishRun(ctx, id, true, rep, t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if at := locations().GetLocations()[0].GetOffsiteAt().AsTime(); !at.Equal(t0) {
+		t.Fatalf("copied at %s, want the run's start %s", at, t0)
 	}
 }

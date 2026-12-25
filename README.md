@@ -126,7 +126,7 @@ flowchart TD
     due -- "iCloud Drive (drive.sync_interval)" --> dsync["List iCloud Drive; download new/changed files,<br/>check size + Apple's signature (ZIP check for packages),<br/>keep replaced copies in .versions, record deletions"]
     due -- "backup (backup.interval)" --> snap["Checked ledger snapshot to backup.dir"]
     due -- "iPhone backups (iphone_backup.check_interval)" --> phone["Judge every device backup: encrypted, finished,<br/>newer than max_age, not shrunk; read every file<br/>once per read_interval; copy healthy ones (and take in<br/>pushed ones) as verified copies, keep iphone_backup.keep"]
-    due -- "off-site copy (offsite.interval)" --> off["restic snapshot of the archive and backup.dir<br/>(at most offsite.max_duration; the next run continues),<br/>read back the next of offsite.read_parts parts,<br/>restore a sample and compare it with the ledger"]
+    due -- "off-site copy (offsite.interval)" --> off["restic snapshot of the archive and backup.dir<br/>(at most offsite.max_duration; the next run continues),<br/>read back the next of offsite.read_parts parts,<br/>restore a sample and compare it with the ledger;<br/>then a snapshot of each folder of the Files page"]
     due -- no --> wait(["Wait for the next cycle"])
     scrub --> wait
     snap --> wait
@@ -463,7 +463,8 @@ Only these folders are reachable, never the archive: a location must be apart fr
 drive later shows only once it is named here. Uploads resume after a dropped connection, and
 nothing is ever replaced: a file with a taken name is saved as `name (2).ext`. Deleting moves to
 the location's trash (`.homecloud/trash` inside it), which the app restores from until
-`trash_retention` ends. On the NAS, mount each folder into the container and name the path the
+`trash_retention` ends. With `[offsite]` set, every folder is part of the off-site copy; the page
+says as of when, or that the files are on this drive only. On the NAS, mount each folder into the container and name the path the
 container sees.
 
 ## Configuration
@@ -486,12 +487,12 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `[backup]` | `dir` (must be on another drive than `storage.root`), `interval`, `keep` |
 | `[drive]` | `sync_interval` (≥ 15m), `workers` (parallel downloads, 1–16), `stall_timeout` (a download receiving nothing this long is retried next sync, 30s–10m) |
 | `[iphone_backup]` | `dirs` (absolute paths, written out: Apple Devices uses `C:\Users\<you>\Apple\MobileSync\Backup`, desktop iTunes `C:\Users\<you>\AppData\Roaming\Apple Computer\MobileSync\Backup`; may be empty with `incoming`), `incoming` (a folder another computer pushes finished backups to, apart from `storage.root`, `backup.dir` and every `dirs` entry; `""` for none), `keep` (copies of each device's backups kept under `<storage.root>/iPhone backups`, newest first, 0–100; 0 keeps none; ≥ 1 with `incoming`), `max_age`, `check_interval` (≤ `max_age`), `read_interval` (how often every backup file is read in full, ≥ `check_interval`), `stalled_after` (a backup still running this long counts as unfinished), `max_shrink_percent` |
-| `[safe_to_delete]` | `min_age`: how long an item must have been in iCloud Photos before the safe-to-delete report lists it (24h–87600h, e.g. `"8760h"` for a year). `health_max_age`: how old the last check of the archive drives may be before the report lists nothing (longer than `schedule.sync_interval` plus twice `offsite.max_duration`, at most 168h, e.g. `"24h"`) |
+| `[safe_to_delete]` | `min_age`: how long an item must have been in iCloud Photos before the safe-to-delete report lists it (24h–87600h, e.g. `"8760h"` for a year). `health_max_age`: how old the last check of the archive drives may be before the report lists nothing (longer than `schedule.sync_interval` plus twice `offsite.max_duration`, three times with `[[files.locations]]`, at most 168h, e.g. `"24h"`) |
 | `[logs]` | `max_size_mb`, `max_backups`: rotation of the agent's log files in `%LOCALAPPDATA%\homecloud\logs` on Windows, and how many crash reports are kept (Linux logs to journald) |
 | `[drive_health]` | Linux only: `source`, where the SMART data of the drives under the archive comes from: `"udisks"` (a desktop's udisks2, no rights needed) or `"smartctl"` (a server or the container). Windows reads NVMe health itself and has no such section |
 | `[viewer]` | Only with the optional viewer (Immich, see "The viewer"): `url` (Immich's origin as the agent reaches it, e.g. `"http://immich-server:2283"`), `photos_path` (where Immich sees `Photos/`, e.g. `"/mnt/archive/Photos"`), `timeout` (one request, 5s–2m). Its API key is not here: `homecloud viewer key --set` saves it |
 | `[files]` | Only for the Files page (see "Files"): one `[[files.locations]]` per folder the app may browse, upload into and change, each with `name` (as the app shows it, unique) and `path` (absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and the other locations: neither the same folder nor inside one another), plus `trash_retention` (how long a deleted item stays in its location's trash, 24h–2160h, e.g. `"720h"`) and `upload_expiry` (how long an unfinished upload is kept for resuming, 24h–720h, e.g. `"168h"`) |
-| `[offsite]` | Only with an off-site copy (see "Off-site copy"): `repository` (restic's repository, e.g. `"rclone:homecloud-offsite:homecloud-offsite"`), `restic_binary`, `restic_version`, `rclone_binary` and `rclone_version` (both for a repository starting with `rclone:`, else empty), `interval` (1h–720h), `max_duration` (the longest one run uploads, the next run continues; and then the longest it checks the copy, 15m–24h), `read_parts` (each run reads one part of the copy back, so all of it every `read_parts` runs, 1–1000), `sample_files` (Photos and iCloud Drive files each run restores and compares with the ledger, 1–1000), `stale_after` (alert when no complete, checked copy is this old, ≥ 2 × `interval`). The password and rclone's configuration are not here: they live in the per-user state folder |
+| `[offsite]` | Only with an off-site copy (see "Off-site copy"): `repository` (restic's repository, e.g. `"rclone:homecloud-offsite:homecloud-offsite"`), `restic_binary`, `restic_version`, `rclone_binary` and `rclone_version` (both for a repository starting with `rclone:`, else empty), `interval` (1h–720h), `max_duration` (the longest one run uploads, the next run continues; and then the longest it checks the copy, and the longest it uploads the Files folders, 15m–24h), `read_parts` (each run reads one part of the copy back, so all of it every `read_parts` runs, 1–256), `sample_files` (Photos and iCloud Drive files each run restores and compares with the ledger, 1–1000), `stale_after` (alert when no complete, checked copy is this old, ≥ 2 × `interval`). The password and rclone's configuration are not here: they live in the per-user state folder |
 | `[smartctl]` | Only with `drive_health.source = "smartctl"`: `binary`, `version` (smartctl's `MAJOR.MINOR`, e.g. `"7.5"`), `timeout` (one drive, 10s–10m), `socket` (where the container's smartctl sidecar answers; empty runs smartctl in the agent) |
 
 ## Operating
@@ -588,8 +589,15 @@ agent runs [restic](https://restic.net) after the other maintenance jobs, every
    longest ago first) and one file of an iPhone backup copy from the new snapshot, and compares
    each with the SHA-256 in the ledger. A file that differs is an Events entry (Off-site copy).
 
+Then, as a run of its own, a snapshot of every folder of the Files page (`[[files.locations]]`),
+without unfinished uploads and the trash. A folder that cannot be read alerts and is tried again
+at the next cycle, and never affects the archive's copy. The check in step 2 reads their data
+back too; there is no recorded checksum to compare them with, as step 3 does. What you delete
+from a folder stays in its older snapshots.
+
 Damage, a failed run and a copy older than `offsite.stale_after` alert. The Overview card shows
-how current the copy is; the Activity tab every run.
+how current the archive's copy is, the Files page the same for each folder, and the Activity tab
+every run.
 
 **Set it up with Google Drive** (any restic repository works; Drive is reached through
 [rclone](https://rclone.org), with the `drive.file` scope, so rclone sees only the files it made):
@@ -613,8 +621,10 @@ and never prunes it.
 
 **Restore** on any computer with restic, rclone, the password and the rclone remote:
 `restic -r rclone:homecloud-offsite:homecloud-offsite snapshots`, then
-`restic -r … restore latest --target <folder>` (or `--include` one path; Windows paths read
-`/E/HomeCloud/...` inside a snapshot).
+`restic -r … restore latest --tag homecloud --target <folder>` for the archive (or `--include`
+one path; Windows paths read `/E/HomeCloud/...` inside a snapshot), and
+`restic -r … restore latest --tag homecloud-files --path <the folder's path> --target <folder>`
+for a folder of the Files page.
 
 ## Development
 

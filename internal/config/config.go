@@ -299,10 +299,10 @@ type Location struct {
 	Path string `toml:"path"`
 }
 
-// Offsite configures the encrypted off-site copy of the archive: restic
-// snapshots of storage.root and backup.dir in a repository elsewhere, such as
-// a cloud drive reached through rclone (docs/design.md §8n). Absent when there
-// is none. The repository's password and rclone's configuration are kept
+// Offsite configures the encrypted off-site copy of the archive and the Files
+// folders: restic snapshots of storage.root, backup.dir and every
+// [[files.locations]] in a repository elsewhere, such as a cloud drive reached
+// through rclone (docs/design.md §8n). Absent when there is none. The repository's password and rclone's configuration are kept
 // apart from this file, owner-only in the per-user state directory.
 type Offsite struct {
 	// Repository is restic's repository, such as
@@ -321,7 +321,8 @@ type Offsite struct {
 	// MaxDuration bounds one run's upload, so a large first copy spans
 	// several runs instead of holding up the photo syncs; restic keeps what
 	// was uploaded (it saves its index every 10 minutes). It then bounds the
-	// same run's check and sample once more.
+	// same run's check and sample once more, and the upload of the Files
+	// folders, a run of its own, again.
 	MaxDuration Duration `toml:"max_duration"`
 	// ReadParts splits the repository's data into this many parts, and each
 	// run downloads and checks one of them in turn: all of it is read back
@@ -659,7 +660,6 @@ func nested(a, b string) bool {
 	return inside(a, b) || inside(b, a)
 }
 
-// validateOffsite checks [offsite], when it is set.
 // validateHealthMaxAge: a check must outlive the longest regular gap to the
 // next one, or the safe-to-delete list would come and go.
 func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
@@ -667,9 +667,12 @@ func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
 	gap := c.Schedule.SyncInterval.Std()
 	if c.Offsite.Enabled() {
 		gap += 2 * c.Offsite.MaxDuration.Std() // the upload, then its check
+		if len(c.Files.Locations) > 0 {
+			gap += c.Offsite.MaxDuration.Std() // the Files folders' upload
+		}
 	}
 	if a := c.SafeToDelete.HealthMaxAge.Std(); a <= gap || a > longest {
-		add("safe_to_delete.health_max_age must be longer than schedule.sync_interval plus twice offsite.max_duration (%s) and at most %s, got %s",
+		add("safe_to_delete.health_max_age must be longer than schedule.sync_interval plus twice offsite.max_duration, three times with [[files.locations]] (%s), and at most %s, got %s",
 			gap, longest, a)
 	}
 }
@@ -678,6 +681,7 @@ func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
 // pack's part by the first byte of its id (restic check --read-data-subset).
 const maxReadParts = 256
 
+// validateOffsite checks [offsite], when it is set.
 func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	o := c.Offsite
 	if !o.Enabled() {
@@ -705,7 +709,11 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	}
 	// restic matches the excludes it is given as patterns (path/filepath.Match
 	// syntax), so the folders they name must hold no pattern characters.
-	for key, dir := range map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir} {
+	patterns := map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir}
+	for _, l := range c.Files.Locations {
+		patterns[fmt.Sprintf("files.locations %q path", l.Name)] = l.Path
+	}
+	for key, dir := range patterns {
 		if strings.ContainsAny(filepath.ToSlash(dir), `*?[\`) {
 			add(`%s %q must not contain *, ?, [ or \ when [offsite] is set (restic reads its excludes as patterns)`, key, dir)
 		}

@@ -8,6 +8,7 @@ import {
   Option,
   SearchBox,
   Spinner,
+  Subtitle2,
   Tab,
   Table,
   TableBody,
@@ -61,6 +62,7 @@ import {
   type Event,
   type Run,
   type IPhoneBackupCopyEvent,
+  type OffsiteFolder,
   type OffsiteMismatch,
   type QuarantineRepairEvent,
 } from "../gen/homecloud/agent/v3/agent_pb";
@@ -103,7 +105,13 @@ export function ActivityPage() {
       {tab === "backups" && <BackupRuns />}
       {tab === "iphone" && <IPhoneBackupRuns />}
       {tab === "drive" && <DriveSyncRuns />}
-      {tab === "offsite" && <OffsiteRuns />}
+      {tab === "offsite" && (
+        <>
+          <OffsiteRuns />
+          <Subtitle2 as="h2">Files folders</Subtitle2>
+          <OffsiteFilesRuns />
+        </>
+      )}
       {tab === "events" && <Events />}
     </Page>
   );
@@ -380,6 +388,59 @@ function OffsiteRuns() {
         return (
           <>
             {badge === undefined || run.result === RunResult.RUNNING ? (
+              <RunBadge run={run} ok="Up to date" failed={offsiteOutcomeBadge[OffsiteOutcome.ERROR].label} />
+            ) : (
+              <Badge appearance="tint" color={badge.color}>
+                {badge.label}
+              </Badge>
+            )}
+            {detail !== "" && <Text className={styles.muted}> {detail}</Text>}
+          </>
+        );
+      }}
+    />
+  );
+}
+
+function OffsiteFilesRuns() {
+  const styles = useTableStyles();
+  const folders = (run: Run) => run.offsiteFiles?.folders ?? [];
+  const total = (run: Run, of: (f: OffsiteFolder) => bigint) => folders(run).reduce((sum, f) => sum + of(f), 0n);
+  return (
+    <RunTable
+      kind={RunKind.OFFSITE_FILES}
+      noun="off-site copies of the Files folders"
+      empty="No Files folder has been copied off-site yet."
+      columns={[
+        {
+          header: "Uploaded",
+          numeric: true,
+          cell: (run) => (run.offsiteFiles === undefined ? dash : formatBytes(total(run, (f) => f.bytesUploaded))),
+        },
+        {
+          header: "New or changed files",
+          numeric: true,
+          cell: (run) =>
+            run.offsiteFiles === undefined ? dash : formatCount(total(run, (f) => f.filesNew + f.filesChanged)),
+        },
+        {
+          header: "Files held",
+          numeric: true,
+          cell: (run) => (run.offsiteFiles === undefined ? dash : formatCount(total(run, (f) => f.totalFiles))),
+        },
+      ]}
+      result={(run) => {
+        const r = run.offsiteFiles;
+        const badge = r === undefined ? undefined : offsiteOutcomeBadge[r.outcome];
+        // The folders that failed say why; else the run's own reason.
+        const failed = folders(run).filter((f) => f.error !== "");
+        const detail =
+          failed.length > 0
+            ? failed.map((f) => `${f.name}: ${[f.error, ...f.readErrors].join(" · ")}`).join("; ")
+            : (r?.error ?? "");
+        return (
+          <>
+            {badge === undefined ? (
               <RunBadge run={run} ok="Up to date" failed={offsiteOutcomeBadge[OffsiteOutcome.ERROR].label} />
             ) : (
               <Badge appearance="tint" color={badge.color}>
