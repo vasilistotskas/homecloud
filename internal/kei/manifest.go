@@ -126,15 +126,16 @@ func ParseManifest(r io.Reader, dir string) ([]ManifestRow, error) {
 	return rows, nil
 }
 
-// manifestTimeout bounds `kei manifest`, which reads kei's local state: 6,041
-// renditions take about a second, so this leaves room for a library a hundred
-// times larger on a slow disk.
-const manifestTimeout = 10 * time.Minute
+// localTimeout bounds the kei commands that only read its state and the disk
+// (manifest, reconcile): the manifest of 6,041 renditions takes about a
+// second, so this leaves room for a library a hundred times larger on a slow
+// disk.
+const localTimeout = 10 * time.Minute
 
 // Manifest runs `kei manifest --format json` (read-only; does not contact
 // iCloud) for the library kei downloads into dir.
 func Manifest(ctx context.Context, cfg config.Kei, dir string) ([]ManifestRow, error) {
-	ctx, cancel := context.WithTimeout(ctx, manifestTimeout)
+	ctx, cancel := context.WithTimeout(ctx, localTimeout)
 	defer cancel()
 	var stdout bytes.Buffer
 	stderr := &tool.Tail{}

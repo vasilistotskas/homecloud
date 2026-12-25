@@ -41,6 +41,8 @@ const (
 	alertVolume  = "archive-volume"
 	alertLowDisk = "low-space"
 	alertBackup  = "ledger-backup"
+	// alertScrubUnread: a scrub could not read some archived files.
+	alertScrubUnread = "scrub-unread"
 	// alertIPhoneNone: no local iPhone backup exists at all.
 	alertIPhoneNone = "iphone-backup-none"
 	// alertIPhonePrefix + folder + "/" + state: one backup folder's problem.

@@ -157,6 +157,11 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 	if err != nil {
 		return fail(OffsiteOutcomeError, err)
 	}
+	for _, pin := range restic.Pins(a.cfg.Offsite) {
+		if err = pin.Check(ctx); err != nil {
+			return fail(OffsiteOutcomeError, err)
+		}
+	}
 	// A run cut short (the time limit, a shutdown) leaves its lock behind,
 	// which would make the check refuse; restic removes only stale locks.
 	if err = repo.Unlock(ctx); err != nil {
@@ -164,9 +169,12 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 	}
 
 	paths, excludes := OffsiteSources(a.cfg)
-	bctx, cancel := context.WithTimeout(ctx, a.cfg.Offsite.MaxDuration.Std())
+	// One limit for the upload, then one for proving it, so that a transfer
+	// that hangs never holds up the photo syncs for good.
+	limit := a.cfg.Offsite.MaxDuration.Std()
+	bctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	res, err := repo.Backup(bctx, offsiteTag, paths, excludes)
-	cancel()
 	sum := res.Summary
 	rep.BackupErrors = res.Errors
 	switch {
@@ -174,7 +182,7 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 		rep.PercentDone, rep.BytesDone = res.Progress.PercentDone, res.Progress.BytesDone
 		rep.TotalFiles, rep.TotalBytes = res.Progress.TotalFiles, res.Progress.TotalBytes
 		return fail(OffsiteOutcomeIncomplete, fmt.Errorf("the upload took longer than offsite.max_duration (%s); "+
-			"restic keeps what it uploaded and the next run continues", a.cfg.Offsite.MaxDuration.Std()))
+			"restic keeps what it uploaded and the next run continues", limit))
 	case err != nil:
 		return fail(offsiteOutcome(err), err)
 	}
@@ -186,14 +194,23 @@ func (a *Agent) copyOffsite(ctx context.Context) (any, bool) {
 	if rep.CheckSubset, err = a.nextOffsiteSubset(ctx); err != nil {
 		return fail(OffsiteOutcomeError, err)
 	}
-	check, checkMsgs, err := repo.Check(ctx, rep.CheckSubset)
+	cctx, cancelCheck := context.WithTimeout(ctx, limit)
+	defer cancelCheck()
+	// unproven explains a check or sample that ran out of time.
+	unproven := func(err error) error {
+		if ctx.Err() == nil && cctx.Err() != nil {
+			return fmt.Errorf("checking the copy took longer than offsite.max_duration (%s): raise it, or raise offsite.read_parts so each run reads less: %w", limit, err)
+		}
+		return err
+	}
+	check, checkMsgs, err := repo.Check(cctx, rep.CheckSubset)
 	if err != nil {
-		return fail(offsiteOutcome(err), err)
+		return fail(offsiteOutcome(err), unproven(err))
 	}
 	rep.CheckErrors, rep.BrokenPacks, rep.CheckMessages = check.NumErrors, check.BrokenPacks, checkMsgs
 
-	if err := a.sampleOffsite(ctx, repo, sum.SnapshotID, &rep.Sample); err != nil {
-		return fail(OffsiteOutcomeError, err)
+	if err := a.sampleOffsite(cctx, repo, sum.SnapshotID, &rep.Sample); err != nil {
+		return fail(OffsiteOutcomeError, unproven(err))
 	}
 	damaged := rep.CheckErrors > 0 || len(rep.BrokenPacks) > 0 || rep.Sample.Mismatched > 0
 	rep.Outcome = OffsiteOutcomeOK

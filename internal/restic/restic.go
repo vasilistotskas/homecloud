@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/platform"
@@ -312,10 +313,16 @@ func (r Repo) Init(ctx context.Context) error {
 	return err
 }
 
+// unlockTimeout bounds Unlock, which lists and removes a few small files:
+// seconds, also behind rclone. One that takes this long hangs.
+const unlockTimeout = 10 * time.Minute
+
 // Unlock removes stale locks only: those of a restic process that ended
 // without removing its own (killed, or the computer went down) and those not
 // refreshed for 30 minutes. A live process's lock stays.
 func (r Repo) Unlock(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, unlockTimeout)
+	defer cancel()
 	_, err := r.run(ctx, io.Discard, "unlock", "--json")
 	return err
 }

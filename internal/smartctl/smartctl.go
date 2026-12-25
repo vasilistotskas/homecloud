@@ -53,11 +53,15 @@ func CheckVersion(ctx context.Context, cfg config.Smartctl) error {
 // SYS_ADMIN) and not suppress (no-new-privileges).
 var ErrNotPermitted = errors.New("smartctl may not run with its capabilities here: allow SYS_RAWIO and SYS_ADMIN (compose cap_add) and do not set no-new-privileges")
 
-// Read runs smartctl on a drive and returns what the drive reports.
+// Read runs smartctl on a drive and returns what the drive reports. It runs
+// only the pinned version: another one's answer is not one to judge a drive by.
 func Read(ctx context.Context, cfg config.Smartctl, d platform.Drive) (platform.DriveHealth, error) {
 	if d.Device == "" {
 		return platform.DriveHealth{}, fmt.Errorf("%w: no device node here (pass the drive to the container with compose devices:)",
 			platform.ErrHealthUnsupported)
+	}
+	if err := CheckVersion(ctx, cfg); err != nil {
+		return platform.DriveHealth{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout.Std())
 	defer cancel()

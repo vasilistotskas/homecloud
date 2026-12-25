@@ -48,7 +48,10 @@ func (o Outcome) String() string {
 // level kei logs a line for every asset already on disk. Exit codes 0, 2, 3
 // and 4 map to an Outcome; anything else is an error.
 func Sync(ctx context.Context, cfg config.Kei, log io.Writer) (Outcome, error) {
-	cmd := platform.Command(ctx, cfg.Binary,
+	limit := cfg.MaxDuration.Std()
+	syncCtx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	cmd := platform.Command(syncCtx, cfg.Binary,
 		"sync", "--config", cfg.Config, "--no-friendly", "--no-progress-bar", "--log-level", "warn")
 	// kei's log formatter (tracing-subscriber 0.3.23) writes colour codes
 	// unless NO_COLOR is set, even into a file.
@@ -60,6 +63,10 @@ func Sync(ctx context.Context, cfg config.Kei, log io.Writer) (Outcome, error) {
 	}
 	if ctx.Err() != nil {
 		return 0, fmt.Errorf("kei sync: %w", ctx.Err())
+	}
+	if syncCtx.Err() != nil {
+		return 0, fmt.Errorf("kei sync did not finish within kei.max_duration (%s) and was stopped; the next sync continues it: %w",
+			limit, syncCtx.Err())
 	}
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
@@ -74,6 +81,8 @@ func Sync(ctx context.Context, cfg config.Kei, log io.Writer) (Outcome, error) {
 // src/commands/reconcile.rs, v0.26.0). It never deletes or changes files.
 // Its report goes to log.
 func Reconcile(ctx context.Context, cfg config.Kei, log io.Writer) error {
+	ctx, cancel := context.WithTimeout(ctx, localTimeout)
+	defer cancel()
 	cmd := platform.Command(ctx, cfg.Binary, "reconcile", "--config", cfg.Config, "--log-level", "warn")
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	cmd.Stdout, cmd.Stderr = log, log

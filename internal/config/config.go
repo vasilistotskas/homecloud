@@ -87,6 +87,10 @@ type Kei struct {
 	// checkpoint kept sync after sync means every sync lists the whole
 	// library again and kei is stuck.
 	CheckpointAlertCycles int `toml:"checkpoint_alert_cycles"`
+	// MaxDuration bounds one sync. A first sync of a large library takes
+	// hours; one that takes longer than this is stuck, and is stopped so the
+	// rest of the agent goes on. The next sync continues it.
+	MaxDuration Duration `toml:"max_duration"`
 }
 
 // FFmpeg pins one FFmpeg build: ffprobe checks that videos play, ffmpeg
@@ -316,7 +320,8 @@ type Offsite struct {
 	Interval Duration `toml:"interval"`
 	// MaxDuration bounds one run's upload, so a large first copy spans
 	// several runs instead of holding up the photo syncs; restic keeps what
-	// was uploaded (it saves its index every 10 minutes).
+	// was uploaded (it saves its index every 10 minutes). It then bounds the
+	// same run's check and sample once more.
 	MaxDuration Duration `toml:"max_duration"`
 	// ReadParts splits the repository's data into this many parts, and each
 	// run downloads and checks one of them in turn: all of it is read back
@@ -476,6 +481,9 @@ func (c *Config) Validate() error {
 	}
 
 	// One kept checkpoint is kei working as designed, so a single sync never alerts.
+	if d := c.Kei.MaxDuration.Std(); d < time.Hour || d > 168*time.Hour {
+		add("kei.max_duration must be between 1h and 168h, got %s", d)
+	}
 	if n := c.Kei.CheckpointAlertCycles; n < 2 || n > 100 {
 		add("kei.checkpoint_alert_cycles must be between 2 and 100, got %d", n)
 	}
@@ -658,10 +666,10 @@ func (c *Config) validateHealthMaxAge(add func(format string, args ...any)) {
 	const longest = 168 * time.Hour
 	gap := c.Schedule.SyncInterval.Std()
 	if c.Offsite.Enabled() {
-		gap += c.Offsite.MaxDuration.Std()
+		gap += 2 * c.Offsite.MaxDuration.Std() // the upload, then its check
 	}
 	if a := c.SafeToDelete.HealthMaxAge.Std(); a <= gap || a > longest {
-		add("safe_to_delete.health_max_age must be longer than schedule.sync_interval plus offsite.max_duration (%s) and at most %s, got %s",
+		add("safe_to_delete.health_max_age must be longer than schedule.sync_interval plus twice offsite.max_duration (%s) and at most %s, got %s",
 			gap, longest, a)
 	}
 }

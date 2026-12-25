@@ -72,6 +72,16 @@ func (db *DB) RecordScrub(ctx context.Context, k Key, now time.Time) error {
 	return nil
 }
 
+// ClearScrub forgets that k's file matched its checksum at the last scrub,
+// because it could not be read since. The next scrub checks it first.
+func (db *DB) ClearScrub(ctx context.Context, k Key) error {
+	if _, err := db.w.ExecContext(ctx, `UPDATE resources SET last_scrub_at = NULL
+		WHERE library = ? AND asset_id = ? AND version = ?`, k.Library, k.AssetID, k.Version); err != nil {
+		return fmt.Errorf("clear scrub of %v: %w", k, err)
+	}
+	return nil
+}
+
 // scrubLimit is how many of eligible files one scrub run re-checks: the share
 // fraction, rounded up so that every file is covered within ceil(1/fraction)
 // runs.

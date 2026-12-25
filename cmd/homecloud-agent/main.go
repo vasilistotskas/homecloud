@@ -122,6 +122,20 @@ func runAgent(args []string) (err error) {
 		}
 	}()
 
+	// Another drive may be mounted at storage.root: nothing is written there,
+	// and no permission changed, before the archive is confirmed.
+	refuse := func(checks []doctor.Result) error {
+		doctorErr := doctor.Err(checks)
+		if doctorErr == nil {
+			return nil
+		}
+		failedChecks = doctor.Failed(checks)
+		return fmt.Errorf("environment checks (homecloud doctor): %w", doctorErr)
+	}
+	if err = refuse(doctor.Archive(cfg.Storage)); err != nil {
+		return err
+	}
+
 	// homecloud owns kei's configuration: write it before anything checks or runs kei.
 	if changed, keiErr := kei.WriteConfig(cfg); keiErr != nil {
 		return fmt.Errorf("write kei configuration: %w", keiErr)
@@ -156,10 +170,8 @@ func runAgent(args []string) (err error) {
 		}
 	}
 
-	checks := doctor.Run(ctx, cfg)
-	if doctorErr := doctor.Err(checks); doctorErr != nil {
-		failedChecks = doctor.Failed(checks)
-		return fmt.Errorf("environment checks (homecloud doctor): %w", doctorErr)
+	if err = refuse(doctor.Startup(ctx, cfg)); err != nil {
+		return err
 	}
 
 	db, err := ledger.Open(ctx, app.LedgerPath(cfg))

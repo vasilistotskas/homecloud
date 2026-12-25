@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,8 +122,8 @@ func TestStartAlertSaysWhichChecks(t *testing.T) {
 }
 
 // TestRefusedStartAlertsOnce runs the agent on an archive folder that was
-// never set up: both starts are refused, and one alert is sent, which names
-// checks but no folder.
+// never set up: both starts are refused before anything is written there, and
+// one alert is sent, which names the check but no folder.
 func TestRefusedStartAlertsOnce(t *testing.T) {
 	dir := t.TempDir()
 	// Registered after TempDir, so it runs first: Windows deletes no open file.
@@ -169,9 +170,14 @@ func TestRefusedStartAlertsOnce(t *testing.T) {
 			t.Fatalf("runAgent = %v; want the environment checks to refuse", err)
 		}
 	}
-	if len(bodies) != 1 || !strings.HasPrefix(bodies[0], "homecloud: not running\n") || !strings.Contains(bodies[0], "These checks failed: archive, ") ||
-		strings.Contains(bodies[0], filepath.Base(dir)) || strings.Contains(bodies[0], "Holiday") {
-		t.Fatalf("alerts = %q", bodies)
+	want := "homecloud: not running\nhomecloud could not start, so nothing is synced, checked or backed up. " +
+		"These checks failed: archive. The agent's log has the details."
+	if !slices.Equal(bodies, []string{want}) {
+		t.Fatalf("alerts = %q, want %q once", bodies, want)
+	}
+	// Another drive may be mounted there: nothing was written to it.
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("the unconfirmed archive folder holds %v, %v", entries, err)
 	}
 }
 
@@ -191,6 +197,7 @@ quiet_after = "336h"
 binary = '@DIR@@SEP@tools@SEP@kei'
 version = "0.26.0"
 checkpoint_alert_cycles = 3
+max_duration = "12h"
 config = '@DIR@@SEP@archive@SEP@kei@SEP@config.toml'
 [ffmpeg]
 ffprobe = '@DIR@@SEP@tools@SEP@ffprobe'

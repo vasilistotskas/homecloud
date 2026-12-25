@@ -72,6 +72,11 @@ func ParseIPhoneBackupReport(detail string) (IPhoneBackupReport, error) {
 // healthy when at least one device has a backup and nothing failed.
 func (a *Agent) checkIPhoneBackups(ctx context.Context) (any, bool) {
 	var rep IPhoneBackupReport
+	// The copies live in the archive: no folder is created on another drive.
+	if err := a.checkArchive(); err != nil {
+		rep.Error = fmt.Sprintf("archive volume: %v", err)
+		return rep, false
+	}
 	records, err := a.db.IPhoneBackupRecords(ctx)
 	if err != nil {
 		rep.Error = err.Error()

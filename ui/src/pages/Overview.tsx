@@ -563,6 +563,16 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
       body: sentence(scrub.scrub?.error ?? "", "It is retried at the next sync."),
     });
   }
+  const unread = (scrub?.scrub?.errored ?? 0n) + (scrub?.scrub?.drive?.errored ?? 0n);
+  if (unread > 0n) {
+    problems.push({
+      rank: 55,
+      tone: "warning",
+      icon: <ShieldErrorRegular />,
+      title: `${formatCount(unread)} archived ${unread === 1n ? "file" : "files"} couldn't be read`,
+      body: "The last integrity check couldn't read them back from the drive. Keep everything in iCloud and check the archive drive's health; the next check starts with them.",
+    });
+  }
   if (backup?.result === RunResult.FAILED) {
     problems.push({
       rank: 40,

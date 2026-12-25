@@ -188,6 +188,15 @@ func (a *Agent) scrub(ctx context.Context) (any, bool) {
 			Tags:     []string{"rotating_light"},
 		})
 	}
+	if unread := rep.Errored + rep.Drive.Errored; unread > 0 {
+		a.alertRepeated(ctx, alertScrubUnread, notify.Msg{
+			Title: "homecloud: archived files could not be read",
+			Body: fmt.Sprintf("%d archived file(s) could not be read back from the drive. Photos among them are off the safe-to-delete list until they can. "+
+				"Keep everything in iCloud and check the archive drive's health.", unread),
+			Priority: notify.PriorityHigh,
+			Tags:     []string{"warning"},
+		})
+	}
 	if rep.Drive.Damaged > 0 {
 		a.alert(ctx, notify.Msg{
 			Title:    "homecloud: archived iCloud Drive files changed on disk",
@@ -255,7 +264,9 @@ func scrubDriveFile(root string, f ledger.DriveFile) error {
 }
 
 // scrubOne returns nil when t still matches, an ErrMismatch-wrapping error
-// after quarantining, or a transient error.
+// after quarantining, or the error that kept it from being read. What an
+// earlier scrub proved then no longer counts: the file is not known to be
+// readable now.
 func (a *Agent) scrubOne(ctx context.Context, t ledger.ScrubTarget) error {
 	err := verify.Content(t.LocalPath, t.SizeBytes, t.SHA256)
 	switch {
@@ -267,7 +278,7 @@ func (a *Agent) scrubOne(ctx context.Context, t ledger.ScrubTarget) error {
 		}
 		return err
 	default:
-		return err
+		return errors.Join(err, a.db.ClearScrub(ctx, t.Key))
 	}
 }
 
@@ -291,6 +302,10 @@ func (a *Agent) backupLedger(ctx context.Context) (any, bool) {
 }
 
 func (a *Agent) writeLedgerBackup(ctx context.Context, rep *LedgerBackupReport) error {
+	// The ledger is on the archive drive.
+	if err := a.checkArchive(); err != nil {
+		return fmt.Errorf("archive volume: %w", err)
+	}
 	dir := a.cfg.Backup.Dir
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", dir, err)

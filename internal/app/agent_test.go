@@ -42,12 +42,18 @@ import (
 //	            --config; when HOMECLOUD_FAKE_KEI_DOWNLOAD is set, downloads
 //	            every failed row of the manifest again with that content at
 //	            HOMECLOUD_FAKE_KEI_NOW; then exits with HOMECLOUD_FAKE_KEI_SYNC_EXIT
+//	            after HOMECLOUD_FAKE_KEI_HANG, when set
 //	manifest  → prints the file named by HOMECLOUD_FAKE_KEI_MANIFEST
 //	reconcile → marks the manifest's downloaded rows whose file is missing as
 //	            failed, unless HOMECLOUD_FAKE_KEI_RECONCILE=keep (kei leaves
 //	            the rows it protects unchanged)
 func TestMain(m *testing.M) {
 	if os.Getenv("HOMECLOUD_FAKE_KEI") == "1" {
+		// newTestAgent sets HOMECLOUD_FAKE_KEI for every child, so restic is
+		// told apart by its first argument.
+		if len(os.Args) > 1 && (os.Args[1] == "--repo" || os.Args[1] == "version") {
+			os.Exit(fakeRestic(os.Args[1:]))
+		}
 		os.Exit(fakeKei(os.Args[1:]))
 	}
 	os.Exit(m.Run())
@@ -59,6 +65,13 @@ func fakeKei(args []string) int {
 	}
 	switch args[0] {
 	case "sync":
+		if hang := os.Getenv("HOMECLOUD_FAKE_KEI_HANG"); hang != "" {
+			d, err := time.ParseDuration(hang)
+			if err != nil {
+				return 1
+			}
+			time.Sleep(d)
+		}
 		if report := os.Getenv("HOMECLOUD_FAKE_KEI_REPORT"); report != "" {
 			i := slices.Index(args, "--config")
 			if i < 0 || i+1 >= len(args) {
@@ -234,7 +247,7 @@ func newTestAgent(t *testing.T, manifest, syncExit string, clock *time.Time) (*A
 			QuietAfter: config.Duration(14 * 24 * time.Hour),
 		},
 		Verify: config.Verify{Workers: 2},
-		Kei:    config.Kei{Binary: exe, Config: filepath.Join(t.TempDir(), "kei.toml"), CheckpointAlertCycles: 3},
+		Kei:    config.Kei{Binary: exe, Config: filepath.Join(t.TempDir(), "kei.toml"), CheckpointAlertCycles: 3, MaxDuration: config.Duration(time.Hour)},
 		Schedule: config.Schedule{
 			SyncInterval:  config.Duration(time.Hour),
 			ScrubInterval: config.Duration(168 * time.Hour),
@@ -352,6 +365,30 @@ func TestCycleSurfacesUnexpectedKeiFailure(t *testing.T) {
 	counts, _ := agent.db.StateCounts(context.Background())
 	if counts[ledger.StateVerified] != 1 {
 		t.Fatalf("ingest/verify must still run after kei failure; states = %v", counts)
+	}
+}
+
+// A kei that hangs is stopped at kei.max_duration, and the rest of the cycle
+// still runs.
+func TestCycleStopsAHangingSync(t *testing.T) {
+	clock := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	agent, notes := newTestAgent(t, fixture(t, false), "0", &clock)
+	agent.cfg.Kei.MaxDuration = config.Duration(500 * time.Millisecond)
+	t.Setenv("HOMECLOUD_FAKE_KEI_HANG", "1m")
+
+	began := time.Now()
+	err := agent.Cycle(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "did not finish within kei.max_duration (500ms)") {
+		t.Fatalf("cycle = %v; want the limit named", err)
+	}
+	if took := time.Since(began); took > 30*time.Second {
+		t.Fatalf("the cycle took %s: the sync was not stopped", took)
+	}
+	if got := notes.titles(); !slices.Equal(got, []string{"homecloud: download failed"}) {
+		t.Fatalf("alerts = %q", got)
+	}
+	if counts, err := agent.db.StateCounts(context.Background()); err != nil || counts[ledger.StateVerified] != 1 {
+		t.Fatalf("states = %v, %v; ingest and verify must still run", counts, err)
 	}
 }
 

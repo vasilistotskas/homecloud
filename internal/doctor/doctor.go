@@ -40,11 +40,20 @@ func (r Result) OK() bool { return r.Err == nil }
 
 // Run executes every check; it never stops early so all problems are visible.
 func Run(ctx context.Context, cfg *config.Config) []Result {
-	results := []Result{
-		checkDir("archive root", cfg.Storage.Root),
-		checkArchive(cfg.Storage),
+	return slices.Concat(Archive(cfg.Storage), Startup(ctx, cfg), Running(ctx, cfg))
+}
+
+// Archive confirms that storage.root is the configured archive. Until it is,
+// nothing may be written there: another drive may be mounted in its place.
+func Archive(s config.Storage) []Result {
+	return []Result{checkDir("archive root", s.Root), checkArchive(s)}
+}
+
+// Startup checks what the agent cannot run without, beyond Archive: who can
+// reach the archive and its records, and the programs every cycle uses.
+func Startup(ctx context.Context, cfg *config.Config) []Result {
+	return []Result{
 		checkPrivate("archive access", cfg.Storage.Root),
-		checkSpace(cfg.Storage),
 		checkBackupVolume(cfg),
 		checkPrivate("ledger backup access", cfg.Backup.Dir),
 		checkKeiConfig(cfg),
@@ -53,6 +62,14 @@ func Run(ctx context.Context, cfg *config.Config) []Result {
 		checkPin(ctx, "ffprobe version", verify.FFprobePin(cfg.FFmpeg).Check),
 		checkPin(ctx, "ffmpeg version", thumbs.FFmpegPin(cfg.FFmpeg).Check),
 	}
+}
+
+// Running checks what the running agent meets and reports itself, each at the
+// job it belongs to. None of it stops a start: a full or failing drive is when
+// the off-site copy and the ledger backup matter most, and a part that is
+// down (the viewer, a Files folder, the off-site programs) takes only itself.
+func Running(ctx context.Context, cfg *config.Config) []Result {
+	results := []Result{checkSpace(cfg.Storage)}
 	if cfg.DriveHealth.Source == config.DriveHealthSmartctl {
 		results = append(results, checkPin(ctx, "smartctl version", func(ctx context.Context) error {
 			if cfg.Smartctl.Socket != "" {
@@ -105,8 +122,8 @@ func checkViewer(ctx context.Context, cfg config.Viewer) Result {
 	return Result{Name: name, Detail: cfg.URL}
 }
 
-// checkOffsite checks the off-site copy without reaching it (the agent runs
-// doctor before it starts): restic (and rclone) at their pinned versions, and
+// checkOffsite checks the off-site copy without reaching it, so that doctor
+// needs no network: restic (and rclone) at their pinned versions, and
 // the per-user state folder holding the password and rclone's configuration
 // private to this account. rclone rewrites its configuration when it renews
 // its token, so the folder's permissions are what protects it. A password or

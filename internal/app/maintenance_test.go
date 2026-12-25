@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/vasilistotskas/homecloud/internal/ledger"
+	"github.com/vasilistotskas/homecloud/internal/platform/platformtest"
 	"github.com/vasilistotskas/homecloud/internal/verify"
 )
 
@@ -195,5 +196,59 @@ func TestScrubDriveFileStaysInTheDriveFolder(t *testing.T) {
 		if err == nil || errors.Is(err, verify.ErrMismatch) || !strings.Contains(err.Error(), "not inside") {
 			t.Errorf("%s: %v", local, err)
 		}
+	}
+}
+
+// A file the drive no longer gives back alerts and leaves the safe-to-delete
+// list, although an earlier scrub read it; it returns once it is read again.
+func TestScrubUnreadableFile(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, n, photo := verifiedAgent(t, &clock)
+	ctx := context.Background()
+	const title = "homecloud: archived files could not be read"
+	scrubAgain := func() []string {
+		clock = clock.Add(agent.cfg.Schedule.ScrubInterval.Std())
+		if err := agent.checkStorage(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := agent.maintain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return readSafeToDelete(t, agent)
+	}
+	if got := scrubAgain(); !slices.Equal(got, []string{"A1"}) || slices.Contains(n.titles(), title) {
+		t.Fatalf("readable: listed %q, alerts %q", got, n.titles())
+	}
+	restore := platformtest.Unreadable(t, photo)
+	if got := scrubAgain(); len(got) != 0 || !slices.Contains(n.titles(), title) {
+		t.Fatalf("unreadable: listed %q, alerts %q", got, n.titles())
+	}
+	if counts, err := agent.db.StateCounts(ctx); err != nil || counts[ledger.StateQuarantined] != 0 {
+		t.Fatalf("states %v, %v: a file that cannot be read is not known to be damaged", counts, err)
+	}
+	restore()
+	if got := scrubAgain(); !slices.Equal(got, []string{"A1"}) {
+		t.Fatalf("readable again: listed %q", got)
+	}
+}
+
+// No job writes to a drive that is not the archive.
+func TestMaintenanceLeavesAnotherDriveAlone(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, _, _ := verifiedAgent(t, &clock)
+	agent.cfg.IPhoneBackup.Keep = 1
+	other := t.TempDir()
+	agent.cfg.Storage.Root = other
+	agent.checkArchive = func() error { return errors.New("another drive") }
+	if err := agent.maintain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{IPhoneBackupRunKind, LedgerBackupRunKind} {
+		if run := lastRun(t, agent, kind); *run.OK || !strings.Contains(run.Detail, "another drive") {
+			t.Errorf("%s run: ok=%v %s", kind, *run.OK, run.Detail)
+		}
+	}
+	if entries, err := os.ReadDir(other); err != nil || len(entries) != 0 {
+		t.Fatalf("written to the other drive: %v, %v", entries, err)
 	}
 }

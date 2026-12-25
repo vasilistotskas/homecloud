@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -158,5 +159,37 @@ func TestFailedNamesEachCheckOnce(t *testing.T) {
 	got := Failed([]Result{{Name: "archive"}, {Name: "drive health", Err: bad}, {Name: "files location", Err: bad}, {Name: "files location", Err: bad}})
 	if want := []string{"drive health", "files location"}; !slices.Equal(got, want) {
 		t.Fatalf("Failed = %q, want %q", got, want)
+	}
+}
+
+// Only what the agent cannot run without stops its start: the rest is met,
+// and reported, by the job it belongs to.
+func TestStartupLeavesTheRestToTheRunningAgent(t *testing.T) {
+	names := func(results []Result) []string {
+		var out []string
+		for _, r := range results {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	cfg := &config.Config{Files: config.Files{Locations: []config.Location{{Name: "Uploads", Path: t.TempDir()}}}}
+	cfg.IPhoneBackup.Dirs = []string{t.TempDir()}
+	cfg.ICloud.IncludeHidden = new(true)
+	cfg.Offsite.Repository = "rclone:x:y"
+	platformtest.StateDir(t)
+	ctx := context.Background()
+	startup := []string{
+		"archive access", "ledger backups", "ledger backup access", "kei config", "kei folder access",
+		"kei version", "ffprobe version", "ffmpeg version",
+	}
+	if got := names(Startup(ctx, cfg)); !slices.Equal(got, startup) {
+		t.Errorf("Startup checks %q, want %q", got, startup)
+	}
+	running := []string{
+		"free space", "drive health", "restic version", "rclone version", "off-site secrets access",
+		"off-site password", "rclone config", "files location", "iphone backups",
+	}
+	if got := names(Running(ctx, cfg)); !slices.Equal(got, running) {
+		t.Errorf("Running checks %q, want %q", got, running)
 	}
 }

@@ -230,6 +230,36 @@ describe("App", () => {
     expect(await screen.findByText("re-read every 20 weeks")).toBeInTheDocument();
   });
 
+  it("warns about archived files that couldn't be read", async () => {
+    const transport = createRouterTransport(({ service }) => {
+      service(AgentService, {
+        async *watchOverview() {
+          yield {
+            overview: create(OverviewSchema, {
+              assets: { verified: 10n },
+              lastScrub: {
+                result: RunResult.FAILED,
+                finishedAt: { seconds: 1_790_000_000n },
+                scrub: {
+                  eligible: 40n,
+                  checked: 3n,
+                  passed: 0n,
+                  errored: 2n,
+                  drive: { eligible: 1n, checked: 1n, errored: 1n },
+                },
+              },
+            }),
+          };
+          await never();
+        },
+        getSettings: () => ({ settings }),
+        listRuns: () => create(ListRunsResponseSchema),
+      });
+    });
+    render(<App transport={transport} platform={browser} />);
+    expect(await screen.findByText("3 archived files couldn't be read")).toBeInTheDocument();
+  });
+
   it("warns about an unencrypted iPhone backup", async () => {
     const transport = createRouterTransport(({ service }) => {
       service(AgentService, {

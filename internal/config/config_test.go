@@ -42,6 +42,7 @@ quiet_after = "336h"
 binary = '@KEI_BINARY@'
 version = "0.26.0"
 checkpoint_alert_cycles = 3
+max_duration = "12h"
 config = '@KEI_CONFIG@'
 
 [ffmpeg]
@@ -120,7 +121,7 @@ func TestLoadValid(t *testing.T) {
 			MinFreePercent: 15,
 		},
 		ICloud: ICloud{AppleID: "someone@example.com", IncludeHidden: new(true), RequestTimeout: Duration(time.Minute), QuietAfter: Duration(336 * time.Hour)},
-		Kei:    Kei{Binary: testKeiBinary, Version: "0.26.0", Config: testKeiConfig, CheckpointAlertCycles: 3},
+		Kei:    Kei{Binary: testKeiBinary, Version: "0.26.0", Config: testKeiConfig, CheckpointAlertCycles: 3, MaxDuration: Duration(12 * time.Hour)},
 		FFmpeg: FFmpeg{
 			FFprobe: testFFprobeBin, FFmpeg: testFFmpegBin, Version: "9.1",
 			ProbeTimeout: Duration(5 * time.Minute), Renderers: 4, RenderTimeout: Duration(2 * time.Minute),
@@ -251,6 +252,8 @@ func TestValidate(t *testing.T) {
 		{"alert on a single kept checkpoint", func(c *Config) { c.Kei.CheckpointAlertCycles = 1 }, "kei.checkpoint_alert_cycles"},
 		{"kept checkpoint alert too late", func(c *Config) { c.Kei.CheckpointAlertCycles = 101 }, "kei.checkpoint_alert_cycles"},
 		{"safe to delete within a day", func(c *Config) { c.SafeToDelete.MinAge = Duration(23 * time.Hour) }, "safe_to_delete.min_age"},
+		{"a sync limit too short", func(c *Config) { c.Kei.MaxDuration = Duration(59 * time.Minute) }, "kei.max_duration"},
+		{"a sync limit over a week", func(c *Config) { c.Kei.MaxDuration = Duration(169 * time.Hour) }, "kei.max_duration"},
 		{"drive health older than a week", func(c *Config) { c.SafeToDelete.HealthMaxAge = Duration(169 * time.Hour) }, "safe_to_delete.health_max_age"},
 		{"drive health expired before the next cycle", func(c *Config) { c.SafeToDelete.HealthMaxAge = c.Schedule.SyncInterval }, "safe_to_delete.health_max_age"},
 		{"safe to delete after a lifetime", func(c *Config) { c.SafeToDelete.MinAge = Duration(87601 * time.Hour) }, "safe_to_delete.min_age"},

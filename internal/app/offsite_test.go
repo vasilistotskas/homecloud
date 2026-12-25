@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -463,5 +464,73 @@ func TestAlertNotSentIsTriedAgain(t *testing.T) {
 	}
 	if got := n.titles(); !slices.Equal(got, []string{"lasting"}) {
 		t.Fatalf("alerts %q, want one", got)
+	}
+}
+
+// fakeRestic stands in for restic 0.20.0 where a test needs one that hangs:
+// everything works, but check answers nothing for a minute.
+func fakeRestic(args []string) int {
+	switch {
+	case args[0] == "version":
+		fmt.Println("restic 0.20.0 compiled with go1.27.4 on test/amd64")
+	case slices.Contains(args, "backup"):
+		fmt.Println(`{"message_type":"summary","files_new":1,"snapshot_id":"abc"}`)
+	case slices.Contains(args, "check"):
+		time.Sleep(time.Minute)
+	}
+	return 0
+}
+
+// fakeOffsiteAgent is a test agent whose off-site copy uses fakeRestic.
+func fakeOffsiteAgent(t *testing.T, clock *time.Time) (*Agent, *recordingNotifier) {
+	t.Helper()
+	agent, n, _ := verifiedAgent(t, clock)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	repo := restic.Repo{Binary: exe, Repository: filepath.Join(dir, "repo"), PasswordFile: filepath.Join(dir, "password"), CacheDir: dir}
+	agent.cfg.Offsite = config.Offsite{
+		Repository: repo.Repository, ResticBinary: exe, ResticVersion: "0.20.0",
+		Interval: config.Duration(24 * time.Hour), MaxDuration: config.Duration(2 * time.Second),
+		ReadParts: 1, SampleFiles: 1, StaleAfter: config.Duration(72 * time.Hour),
+	}
+	agent.offsiteRepo = func() (restic.Repo, error) { return repo, nil }
+	return agent, n
+}
+
+// A check that hangs is stopped at offsite.max_duration: the run failed,
+// alerts and says which settings to change, and the agent goes on.
+func TestOffsiteHangingCheckIsStopped(t *testing.T) {
+	clock := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	agent, n := fakeOffsiteAgent(t, &clock)
+	began := time.Now()
+	if err := agent.maintain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took > 30*time.Second {
+		t.Fatalf("maintenance took %s: the check was not stopped", took)
+	}
+	run, rep := lastRun(t, agent, OffsiteRunKind), offsiteReport(t, agent)
+	if *run.OK || rep.Outcome != OffsiteOutcomeError || rep.SnapshotID != "abc" ||
+		!strings.HasPrefix(rep.Error, "checking the copy took longer than offsite.max_duration (2s): raise it, or raise offsite.read_parts") ||
+		!slices.Contains(n.titles(), "homecloud: off-site copy failed") {
+		t.Fatalf("ok=%v %+v, alerts %q", *run.OK, rep, n.titles())
+	}
+}
+
+// The job itself refuses a restic that is not the pinned one.
+func TestOffsiteRefusesAnotherVersion(t *testing.T) {
+	clock := time.Date(2026, 12, 7, 3, 0, 0, 0, time.UTC)
+	agent, n := fakeOffsiteAgent(t, &clock)
+	agent.cfg.Offsite.ResticVersion = "0.21.0"
+	if err := agent.maintain(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rep := offsiteReport(t, agent)
+	if rep.Outcome != OffsiteOutcomeError || rep.Error != "restic: version 0.20.0 found, 0.21.0 required" || rep.SnapshotID != "" ||
+		!slices.Contains(n.titles(), "homecloud: off-site copy failed") {
+		t.Fatalf("%+v, alerts %q", rep, n.titles())
 	}
 }
