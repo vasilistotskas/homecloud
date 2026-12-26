@@ -1,12 +1,11 @@
 # homecloud — design
 
-Status: **P1 done; local API, web app, desktop app and drive health live (M1–M4). No deletion capability exists yet.** · Last reviewed: 2026-10-05
-
-Sections 4–7 mix what is built with what is planned; each planned part is marked *(planned)*.
+The decisions behind homecloud, with their reasons, sources and measurements. How the parts fit together is in
+[architecture.md](architecture.md).
 
 ## 1. Goal
 
-Make a local drive (E:) the single, verified home of the owner's iCloud data — iCloud Photos (≈3,765 assets / 315 GB, 285 GB video), iCloud Drive, and iPhone backups — while iCloud itself keeps only the most recent 30 days. Fully automatic, auditable, and fail-closed: nothing is ever removed from iCloud unless it is provably safe on disk.
+Make a drive the owner has at home the single, verified place of their photos, iCloud Drive and iPhone backups. The end state (decided by the owner on 2026-12-25) is homecloud on a NAS and no iCloud Photos: iCloud and Google Photos are only ways in until the iPhone delivers by itself (§8o, #32). Automatic, auditable and fail-closed: homecloud never deletes anything from iCloud, it only says what is provably safe on disk and off-site (§7).
 
 ## 2. Principles
 
@@ -20,24 +19,22 @@ Make a local drive (E:) the single, verified home of the owner's iCloud data —
 
 | Option | Verdict | Evidence |
 |---|---|---|
-| icloudpd "Move" mode | Rejected as deleter | Deletes assets whose download failed (#1312, open); >1 GB videos truncated (#1311, open); seeking a maintainer since 2026-01 (#1305) |
+| icloudpd "Move" mode | Rejected | Deletes assets whose download failed (#1312, open); >1 GB videos truncated (#1311, open); seeking a maintainer since 2026-01 (#1305) |
 | kei | **Adopted as downloader** | MIT, active (v0.26.0, 2026-10-23), checksum-verified downloads, JSON manifest; iCloud deletion is an explicit non-goal (product charter) |
-| pyicloud (timlaing fork) | **Adopted as deletion transport** (sidecar) | MIT, 2.7.0 (2026-09-04), CloudKit `PhotoAsset.delete()`; bug #353 (per-record errors discarded) ⇒ every delete is re-confirmed |
 | PhotoSync / Immich / Ente | Not the pipeline; **Immich adopted as the optional read-only viewer** (§10 Spike D) | iOS requires a user tap to delete from the phone library; background upload is OS-scheduled |
 | iCloud for Windows sync folder | Not used by homecloud | Download throttled (~1 MB/s measured); cannot relocate off C:; on-demand reads time out |
 | Write our own iCloud client | Rejected for Photos; **adopted for iCloud Drive** (§8f) | For Photos it would re-implement the SRP/2FA/CloudKit surface kei and pyicloud already maintain; for Drive no maintained tool archives without deleting (§8f) |
 
 ## 4. Architecture
 
-The component and cycle diagrams are in the [README](../README.md#how-it-works) (Mermaid, kept
-current with the code). Planned parts not drawn there: the P3 deleter (policy → journal →
-pyicloud sidecar → iCloud).
+The component and cycle diagrams are in [architecture.md](architecture.md#how-it-works) (Mermaid, kept
+current with the code).
 
 Packages:
 
 | Package | Responsibility |
 |---|---|
-| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`, `offsite init`, `google-photos unpack`. *(planned: `delete`)* |
+| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`, `offsite init`, `google-photos unpack`. |
 | `cmd/homecloud-agent` | The headless agent (scheduler loop); see Spike C |
 | `internal/config` | Strict TOML load + validation |
 | `internal/ledger` | SQLite (WAL), embedded migrations (`PRAGMA user_version`), queries, checked snapshots (`VACUUM INTO` + `integrity_check`) |
@@ -47,10 +44,9 @@ Packages:
 | `internal/doctor` | Read-only environment checks behind `homecloud doctor` |
 | `internal/tool` | Version checks of pinned external executables |
 | `internal/platform` | Every OS-specific behaviour (see §8a), including `Command`, the only way homecloud starts a program: on Windows it sets `CREATE_NO_WINDOW`, because the agent is a GUI-subsystem process and Windows would otherwise open a console window for every kei/ffmpeg/ffprobe run (enforced by a `forbidigo` rule on `os/exec`) |
-| `internal/policy` | Pure eligibility predicate (no I/O): `Judge` gives each asset `eligible` or the first condition it misses (§7). *(planned, P3: batch caps)* |
-| `internal/deleter` | *(planned, P3)* Journal (fsync before any call), sidecar execution, post-delete confirmation |
+| `internal/policy` | Pure eligibility predicate (no I/O): `Judge` gives each asset `eligible` or the first condition it misses (§7). |
 | `internal/archive` | The archive marker `homecloud-archive.json`: `Init` once, `Check` before every cycle and maintenance job (§8d); `Path`, a file as the ledger records it, relative to `storage.root` (§5) |
-| `internal/health` | Health verdict on every drive and md array under the archive (§8b). *(planned: archive identity, free space, ledger integrity and data freshness as deletion gates)* |
+| `internal/health` | Health verdict on every drive and md array under the archive (§8b). |
 | `internal/smartctl` | Drive health through smartmontools' `smartctl --json` (Linux servers and the container, §8b) |
 | `internal/icloud` | homecloud's own iCloud sign-in (SRP, two-factor codes, escrow, ADP approval) and saved session (§8f) |
 | `internal/drive` | iCloud Drive listing, downloads with Apple's signature check, and the never-deleting archive (§8g) |
@@ -72,11 +68,10 @@ Packages:
 | `internal/web` | Loopback HTTP server: Host/Origin checks, CORS for the desktop app, authentication, embedded web app |
 | `ui/` | Web app: React 19 + Fluent UI v9 + Connect-Query, its own hash router (`ui/src/app/router.ts`), built with Vite, embedded via `ui/embed.go` |
 | `internal/app` | Scheduler loop: a cycle, then whichever maintenance job is due (§8d); the ledger-writer lock it shares with the CLI |
-| `sidecar/icloud_delete.py` | *(planned, P3)* PEP 723 script (`uv run --script`), pinned `pyicloud==2.7.0` |
 
 Process model: a **per-user process launched at logon** by a Task Scheduler user task (`homecloud install`). Not a Windows service: services run in Session 0, which cannot interact with the user's session.
 
-Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `iPhone photos\` (what the iPhone sent by itself, §8o), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6); the optional off-site copy is a restic repository elsewhere (§8n). *(planned: `deletions.jsonl`, P3.)*
+Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `iPhone photos\` (what the iPhone sent by itself, §8o), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6); the optional off-site copy is a restic repository elsewhere (§8n).
 
 ## 5. Ledger
 
@@ -107,9 +102,9 @@ Scrub (implemented): after a cycle, when `schedule.scrub_interval` has passed si
 
 Ledger backup (implemented): every `backup.interval` the agent writes `homecloud-<UTC time>.db` to `backup.dir` with `VACUUM INTO` (one consistent view of the live ledger), runs `PRAGMA integrity_check` on the copy, and only then renames it into place; the newest `backup.keep` snapshots are kept and nothing else in the directory is touched. Partial snapshots left by an interrupted backup are pruned too. Doctor requires `backup.dir` to be on a different volume than `storage.root`. A failure is retried every cycle and alerts at most every `notify.repeat_every`. Each backup is a `ledger_backup` run. Restoring: stop the agent, delete `homecloud.db-wal` and `homecloud.db-shm` (a stale write-ahead log would be replayed onto the restored file), then copy a snapshot over `<root>/homecloud.db`.
 
-## 7. Deletion
+## 7. Safe to delete
 
-**Safe-to-delete report (implemented, read only — the rollout's report stage).** homecloud lists the iCloud Photos items the owner may delete in Apple's Photos app and deletes nothing itself. `policy.Judge` (pure, no I/O) decides per asset from `ledger.EachArchivedAsset` (every asset with a file on disk, its renditions' evidence, whether a repair is under way), and gives `eligible` or the first unmet condition, in this order:
+**Safe-to-delete report (implemented, read only).** homecloud lists the iCloud Photos items the owner may delete in Apple's Photos app and deletes nothing itself. `policy.Judge` (pure, no I/O) decides per asset from `ledger.EachArchivedAsset` (every asset with a file on disk, its renditions' evidence, whether a repair is under way), and gives `eligible` or the first unmet condition, in this order:
 
 1. *not verified*: the asset is `verified`, its original of the asset's own medium is on disk, every rendition passed each tier it requires and none has a recorded failure, and no repair is under way (`rendition_repairs`);
 2. *awaiting scrub*: every rendition's checksum was confirmed after its last tier pass, i.e. by a scrub that read it back from disk; a scrub that cannot read a file clears that, alerts, and leaves it first in line for the next (a pass records `last_scrub_at` at its own time, a scrub later). Compared in Go: the ledger's RFC 3339 text has a varying number of fractional digits, so SQL string comparison would order `…15Z` after `…15.5Z`;
@@ -118,26 +113,9 @@ Ledger backup (implemented): every `backup.interval` the agent writes `homecloud
 
 The whole report is withheld (nothing listed, the reason given) unless the agent's latest storage check (§8b, made every cycle, also one whose ingest failed) is `ok` and not older than `safe_to_delete.health_max_age`; before the first check after a start it is withheld too, and a missing archive counts as `unavailable`. With `[offsite]` it is also withheld before the first good off-site run, while the last completed one found damage, and once the last good one is `offsite.stale_after` old. Without `[offsite]` the list stands, with a warning on the page and `offsite_copy` = `no` in the CSV: an off-site copy is the owner's choice, not a requirement of the archive. The CSV is written after every cycle, scrub and off-site run. **Evidence belongs to a file, not to its name:** it is cleared when kei says it does not have a file (`ledger.Ingest`) and when kei wrote it again (`resources.downloaded_at`, migration 0009; kei sets that time only as it publishes a file, `src/state/db/asset_writes.rs` at v0.25.3 and v0.26.0), since such a file has the size and hash it had before but nobody has read it. Sizes are the sum of an asset's archived files (original, edits, Live Photo video, RAW), about what deleting it frees in iCloud. Not checked, because kei's public output does not report it yet: whether the item is still in iCloud. kei records a deletion in iCloud (`is_deleted`, `deleted_at` on its asset row, since v0.10.0, rhoopr/kei#230) and keeps the local file, but `kei manifest` has no such column and lists the asset with its old status, and `kei status` prints only a count ("Source deleted"; kei v0.26.0 `src/state/db/reports.rs`, `src/commands/status.rs`). Reading kei's database would break principle 4 (its schema changes between releases), so an item the owner already deleted stays listed until kei's manifest carries it (rhoopr/kei#708, kei's v0.27 milestone; homecloud #16). Outputs: `safe-to-delete.csv` at the archive root after every cycle (newest first; header only while withheld), and the API's `GetSafeToDelete` (totals, the counts per unmet condition, and per-month totals in the viewer's IANA time zone, so they match the months the app groups items under; the agent embeds `time/tzdata`, as Windows has no zone database) and `ListSafeToDelete` (pages newest first, keyset on capture time and asset id as `ListAssets`, judged again per page). The app's Safe to delete page shows both. The next scrub reads every new file back (§6), so it is proven within one `schedule.scrub_interval`. **No undo over the iCloud limit:** Apple removes what is deleted at once while the account is over its storage limit, without Recently Deleted (support.apple.com/en-us/108922, read 2026-12-26), so the page says so.
 
-**Automatic deletion** *(planned, P3; nothing below is implemented)*. Eligibility is a pure function; **all** must hold:
+## 8. Not planned: deleting from iCloud
 
-- every resource of the asset (original, Live Photo video, RAW, edits) verified at its required tiers;
-- `added_at_utc` older than `retention_days`;
-- remote version equals archived version, and the asset was seen remotely within 24 h;
-- not quarantined; match established by content hash + asset ID (never by name alone);
-- health OK (the configured archive present, disk healthy, free space ≥ threshold), ledger `integrity_check` OK, scrub clean within 7 days;
-- clean-history streak ≥ configured days; enable-file present; kill-file absent;
-- batch within caps (initial 50 assets / 20 GB per run, ramping monthly).
-
-Execution: write the batch to `deletions.jsonl` (fsync) → sidecar re-fetches each asset and compares filename/size/version → deletes → re-fetches to confirm `isDeleted` → unconfirmed ⇒ quarantine + alert. Apple's *Recently Deleted* (30 days) is the final undo, but only while the account is within its iCloud storage limit (support.apple.com/en-us/108922): over it, nothing is deleted.
-
-Rollout (each stage enabled explicitly by the owner): report-only (2 weeks) → dry-run (3 weeks) → canary (test album, restore drill) → capped automatic.
-
-## 8. Phases
-
-- **P0** — toolchain, repo, CI, this document; spikes: (A) kei `asset_id` ↔ pyicloud identity on 20 assets (gate for P3), (B) kei auth/manifest representation of Live Photos/edits/`added_at`/exit codes, (C) console-less logon launch; `homecloud doctor`.
-- **P1** — kei full sync, ledger, verification, status UI, ntfy. One-time in-session reconciliation of the interim archive, then its removal.
-- **P2** — local encrypted iPhone backup + monitor (milestone A, implemented — §8e); homecloud's own iCloud sign-in (milestone B1, implemented — §8f); iCloud Drive archive (milestone B2, implemented — §8g) and its app views (B3, implemented: Overview card and sign-in banner, Activity "iCloud Drive" tab and events, Settings group; the API's Overview carries Drive totals and the session's sign-in time, never the session itself).
-- **P3** — staged deleter; its report stage, the safe-to-delete report (§7), is implemented.
+An earlier plan had homecloud delete old photos from iCloud itself (pyicloud as the way in, staged from a report to capped automatic runs). Dropped on 2026-12-26: the end state has no iCloud Photos (§1), so the safe-to-delete report (§7) is all that is needed until then.
 
 ## 8a. Platforms, API and GUI (decided 2026-10-05)
 
@@ -170,7 +148,7 @@ Rollout (each stage enabled explicitly by the owner): report-only (2 weeks) → 
   - The agent is installed and started separately (`homecloud install`) and never supervised by the shell. Deferred: tray, updater and Mica (no need yet; the updater needs signed releases). Rejected for now: bundling the agent as a Tauri sidecar (ties its lifecycle to the GUI), the autostart plugin (the agent already starts at logon), the Tauri MCP bridge plugin for testing (WebView2's DevTools port is used instead, no app code).
   - Rejected stacks: Wails v3 (beta, single principal maintainer), WinUI 3 (Windows-only), Fyne/Gio (non-Fluent, low-level), Avalonia/Flutter/Electron (additional stack or weight), MAUI (no Linux).
 
-## 8b. Archive drive health (implemented, M4; every drive and md array since NAS milestone 5)
+## 8b. Archive drive health (implemented)
 
 The archive is the only copy at home until the NAS has a second one (#2), so after every cycle the agent finds the drives holding it (`platform.StorageOf`, §8a: every disk of a Windows volume; on Linux the drives under LVM and md RAID, as on a UGOS Pro pool: md raid1 → LVM → ext4 or btrfs), reads each drive's own SMART data and the state of each md array, and judges them in `internal/health`.
 
@@ -182,7 +160,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **md arrays** (kernel `md.html`): `array_state` not running (`clear`, `inactive`) or `broken`, `degraded` > 0, or a member `faulty`/`blocked` = failing (one more failure loses data); `sync_action` `resync`/`recover`/`reshape` (with `sync_completed` progress), a member with `write_error`, `want_replacement` or corrected read `errors` = warning. `mismatch_cnt` is shown but not judged: on raid1 it can be non-zero without damage (md(4)), and the scrub re-checks every file. Discovery and md state are tested against the real kernel (`TestStorageOfRealStack`, opt-in with `HOMECLOUD_TEST_BLOCK_DEVICES=1` as root: md raid1 → LVM → ext4 on loop-device partitions, a failed member, and a two-device btrfs raid1).
 - **Verdict** (only thresholds the standards define): per drive, any critical warning (NVMe critical-warning bits, ATA failure prediction) = failing; media/data-integrity errors or "percentage used" ≥ 100 = warning; unreadable = unavailable, never treated as healthy. The overall state is the worst of every drive and array, a reported problem outranking an unreadable drive (so a warning still alerts while another drive cannot be read); each reason names its drive or array. A change of the overall state is appended once to the event log (`drive_health_changed`) and warning/failing sends an urgent ntfy alert. `homecloud doctor` runs the same check. P3's deletion gates will require state OK.
 
-## 8c. Library browser (implemented, M4)
+## 8c. Library browser (implemented)
 
 - **Thumbnails** (`internal/thumbs`): the pinned FFmpeg build (`[ffmpeg]` in the config pins `ffprobe` and `ffmpeg` together) renders WebP: a 320 px square for the grid, a fit within 1600 px for the detail view (never enlarged). Verified on the archive (ffmpeg 9.0.2): tiled iPhone HEIC must be stitched from stream group 0 (`-filter_complex [0:g:0]…`, detected with `ffprobe -show_entries stream_group=index`), everything else uses the first frame; ffmpeg applies HEIF/container rotation and JPEG EXIF orientation itself (a −90° JPEG rendered portrait). DNGs (Apple ProRAW included) are rendered from their embedded preview, fed to ffmpeg on stdin (`-f jpeg_pipe` or `-f jpegxl_pipe`): ffmpeg cannot develop raw sensor data, and its TIFF decoder renders the JPEG-compressed preview IFD of an Apple ProRAW DNG (DNG 1.6: IFD0 = 4032×3024 baseline JPEG, raw in a SubIFD) as a blank frame. homecloud's own reader (`internal/thumbs/dng.go`, following TIFF 6.0, TIFF Technical Note 1 and the DNG 1.7.1.0 specification) treats a classic TIFF whose IFD0 has `DNGVersion` as a DNG, walks IFD0 and its SubIFD tree (bounds-checked reads, capped entries and IFDs, loops skipped; an entry's values are read only for the tags the walker uses, the SubIFD list only up to the IFD cap, so a file whose tags each claim most of its bytes costs nothing; on the archive's 812 DNGs it finds exactly the previews it found before), and takes the largest picture among the primary previews (NewSubFileType 1) stored as one JPEG or JPEG XL strip or tile. A JPEG candidate must pass `image/jpeg.DecodeConfig`, so the raw's lossless JPEG is never picked; a JPEG XL candidate (DNG 1.7, Compression 52546) must start with a JPEG XL signature, bare codestream or ISOBMFF container (DNG 1.7.1.0 allows both and recommends the container for previews), and its size comes from the IFD's ImageWidth/ImageLength. A JPEG XL preview goes to ffmpeg as `-f jpegxl_pipe`, which needs an FFmpeg built with libjxl (the container image's is; on Windows the Gyan full build decodes both forms, checked 2026-10-08). On the archive (10,232 photo files, 812 DNGs) it routes every file and extracts every preview exactly as the third-party library it replaced; all 812 previews are JPEG. Other camera raws (NEF, CR2, ARW…) and BigTIFF files go to ffmpeg like ordinary TIFFs; the archive has none. The preview's own EXIF orientation is applied by ffmpeg. Every other format goes to ffmpeg directly, as `-protocol_whitelist file -i file:<path>` (the preview pipe: `pipe` only), so neither a path nor a crafted file (a playlist) can make a full ffmpeg build open a URL; ffprobe is called the same way. 50–160 ms per image. Files are named by the source's SHA-256, so kei moving a file keeps its thumbnail. The cache lives in `<root>/.cache/thumbnails` (hidden), is derived data, and is never consulted for verification. Each size's directory is named after a fingerprint of the ffmpeg arguments that shape it (`thumb-<8 hex>`), so changing a filter, codec or quality re-renders instead of serving stale images; at startup the agent deletes every other entry of the cache directory (`Renderer.Prune`). Each cycle ends with a "preparing previews" phase rendering missing grid thumbnails (`ffmpeg.renderers` ffmpeg processes at most); failures are logged, never fatal.
 - **Media URLs** (`internal/media`): `GET /media/{size}/{library}/{asset}/{version}?exp=…&sig=…` with an HMAC-SHA256 over path and expiry, keyed per agent start. Image elements cannot send the bearer token, and cookie-free desktop requests need no session; only ledger entries can be addressed, never arbitrary paths. Expiry is rounded to 6-hour windows (valid ≥ 12 h) so repeated listings return identical URLs and browsers cache the images.
@@ -203,7 +181,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **Live status:** verification and scrub wake the status hub after every file; each overview stream sends at most one update per second, so live counts never turn into ledger load. A sync requested during maintenance runs right after it.
 - **Child processes:** `platform.Command` starts every program (kei, ffprobe, ffmpeg, system tools) with its output captured and, on Windows, `CREATE_NO_WINDOW`. Per-file tools are bounded (`ffmpeg.probe_timeout`, `ffmpeg.render_timeout`), `kei manifest` by 10 minutes (it reads kei's local state: 6,041 renditions take about a second); a shared thumbnail render is detached from the request that started it. Every command has `WaitDelay` (10 s): once a program exits or is cancelled, Wait no longer waits on pipes a program it started still holds. Captured output is bounded (`tool.Tail` keeps the last kilobyte of diagnostics, `tool.Head` the first megabyte of ffprobe's report, more than any recording's streams fill). Files are checked `verify.workers` at a time.
 
-## 8e. iPhone backup monitor and copies (implemented, P2 milestone A; copies NAS milestone 6)
+## 8e. iPhone backup monitor and copies (implemented)
 
 - **Who makes the backups:** Apple's Devices app (Windows; desktop iTunes and libimobiledevice's `idevicebackup2` write the same layout) with "Encrypt local backup" on. The password stays with the owner; homecloud never asks for it, never decrypts `Manifest.db`, and never writes into a backup folder. Backups stay where Apple's tool puts them (owner decision 2026-10-06) and homecloud never writes into them; since 2026-10-07 (owner decision) it also keeps verified copies of them in the archive (below).
 - **What is read (`internal/iphonebackup`):** per device folder `<UDID>`: `Info.plist` (XML: `Device Name`, `Product Version`, `Unique Identifier`), `Manifest.plist` (binary: `IsEncrypted`), `Status.plist` (binary: `SnapshotState`, `Date`). An absent key reads as empty (a missing `IsEncrypted` makes the backup invalid); a key of another type is a plist error. Key names and types: libimobiledevice `tools/idevicebackup2.c` and The Apple Wiki "ITunes Backup".
@@ -216,7 +194,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **Pushed from another computer (NAS mode, owner decision 2026-10-07):** the NAS cannot read the PC's backups itself: UGOS Pro's interface cannot mount another computer's share, and a Docker CIFS volume stops the container from starting while the PC is off. So the PC pushes: `homecloud iphone push --from <Apple's folder> --to <share>` (scheduled with `install-push`: a Task Scheduler logon task repeating every `--every`, or a systemd user timer) hashes each finished backup, reads `archived-<stamp>.sha256` (the manifest of the copy the archive will build on, which the archive publishes) and sends only the files whose SHA-256 differs, into `<incoming>/<UDID>/.push-<stamp>/`, then its full manifest and `<stamp>.sig`; renaming the folder and then the manifest into place commits the push (a folder renamed without its manifest was never committed and is cleared by the next push). An interrupted push resumes (files already there with the right hash are not sent again). **Push key (2026-10-07 audit):** incoming is a shared folder, so anything that can write to it could push a backup of its making, and a backup dated in the future would outlive every genuine copy in pruning. Each push is therefore signed: HMAC-SHA256 with a 256-bit key over the device, the stamp and the manifest (which names every file with its SHA-256). The key is created where the archive is (`homecloud iphone push-key`) and saved on the computer that pushes (`push-key --set`), owner-only in each one's state directory (`iphone-push.key`), never in the archive or incoming. Without it the archive leaves pushes waiting and alerts; doctor reports a missing key as a setup step, not a failure, since in a container it is created with the agent running. The archive's check (`iphone_backup.incoming`) takes each committed, correctly signed push in oldest first, linking unchanged files from its base copy and checking every received file against the manifest (regular files only); before the copy is kept, its own plists must pass what this computer's backups must pass to be copied (`iphonebackup.Judge`, age aside), name the device it is filed under exactly, and give the time it is filed under. A push that does not match (or names a file the base lacks) is refused, recorded and alerted, and removed, so the next push sends it again; a push the archive volume has no room for, or that arrives below `storage.min_free_percent`, waits. Manifests are capped (2^21 files, 256 MiB). Devices known only from copies are judged by their newest copy (damaged files count as unreadable, its last verification as the last full read). Uses Windows' own SMB client and credential store; the NAS never holds a PC password.
 - **Owner steps** (where Apple's USB connection works; otherwise homecloud#15, backups made on Linux): install Apple Devices, connect the iPhone, tick "Encrypt local backup", back up once; then keep it connected or on the same Wi-Fi regularly. Until the first backup the app shows "No iPhone backup on this computer yet".
 
-## 8f. iCloud sign-in for iCloud Drive (implemented, P2 milestone B1)
+## 8f. iCloud sign-in for iCloud Drive (implemented)
 
 - **Why our own client:** rclone's `iclouddrive` backend deletes valid Pages/Numbers/Keynote downloads (package ZIP smaller than the listed size; rclone #8404, #9798), exposes no hashes and cannot express "archive, never delete"; kei's session is private to kei (and two clients would race rotating the same tokens). `internal/icloud` signs in as iCloud.com does; `internal/drive` reads Drive.
 - **Sign-in (`homecloud icloud login`, owner only, in a terminal):** SRP-6a (`/signin/init`, `/signin/complete`; RFC 5054 2048-bit group, SHA-256, PBKDF2 `s2k`/`s2k_fo`, Apple's conventions: no account name in x, lowercase account name in M1, A and S padded, B as received) → on 409 a code: `PUT /verify/trusteddevice/securitycode` pushes it (no longer automatic since iOS 26.4), or `sms N` texts a trusted number read from `GET /appleauth/auth` (JSON or the page's `boot_args`); a valid code may be answered 409 with `securityCode.valid` or a new `X-Apple-Session-Token` → **escrow** when a 409 carries `X-Apple-EDP`/`X-Apple-PDP`: a second SRP proof with an empty account name (`/escrow/init`, `/escrow/complete` with K) → `GET /2sv/trust` (trust token) → `setup/ws/1/accountLogin` (web cookies + service map) → under Advanced Data Protection, `requestPCS` for `iclouddrive`, approved on a trusted device. A later sign-in that presents the trust token needs only the password (and escrow), no code.
@@ -226,7 +204,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **Sign-in hygiene:** each `homecloud icloud login` starts a fresh session, keeping only the trust token, and only for the same Apple ID; the password is held as bytes and cleared when the sign-in ends; wrong password (401) and refused account (403) are told apart; JSON calls never follow redirects, so tokens reach only Apple's endpoints; every call is bounded by `icloud.request_timeout` and a response by 32 MiB. The agent and the CLI save the session under a shared file lock, and the agent saves only when the file is unchanged since it read it.
 - **Drive listing (`homecloud drive ls`, B1 spike):** `retrieveItemDetailsInFolders` on drivews (root `FOLDER::com.apple.CloudDocs::root`); item types FOLDER, FILE, APP_LIBRARY, APP_CONTAINER; an unknown type is an error, never skipped.
 
-## 8g. iCloud Drive archive (implemented, P2 milestone B2)
+## 8g. iCloud Drive archive (implemented)
 
 - **Layout:** `<storage.root>/Drive/iCloud Drive/…` mirrors the Files app's iCloud Drive; `Drive/App Libraries/<Name> (<zone>)/…` holds each app's iCloud folder (`retrieveAppLibraries`; names repeat across apps, so the zone is part of the folder name). `Drive/.versions/<UTC time>/<path>` keeps every copy a newer one replaced; `Drive/manifest.csv` lists every archived file (including those deleted in iCloud); `Drive/.partial` holds downloads in progress and is the only place homecloud deletes from. Every file operation of a sync goes through an `os.Root` on `Drive/`, which refuses names, links and junctions leading outside it; scrub reads only paths inside it.
 - **Sync (run kind `drive_sync`, every `drive.sync_interval`, after the cycle):** preflight as the cycle (archive present, free space) → a full walk in **scopes**: the iCloud Drive tree (must list completely, or the run fails) and each app's folder, listed on its own (folders in batches of 10). `retrieveAppLibraries` also returns apps that keep no documents in iCloud Drive (Messages, Notes, Mail, banking and chat apps: drivews answers 502 for them, consistently, on this account) and apps whose folder was never created (`"status":"ID_INVALID"`, treated as empty); an app folder that cannot be listed is counted (`unlisted_apps`), and is a failure only when it holds archived files. Deletions are recorded only within scopes listed completely, so a failed or partial listing can never look like deletions → per file, by drivewsid: new → download; etag changed or copy damaged → download (same bytes again: metadata only, no version); iCloud path changed → move the copy (empty folders left behind are removed); missing from a complete walk → `deleted_in_icloud_at` recorded, copy kept; seen again → restored. Nothing at a target path is ever overwritten: it moves to `.versions` first.
@@ -238,7 +216,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **Ledger:** migration 0003, table `icloud_drive_files` (never deleted rows); events `drive_file_archived`, `drive_file_changed` (with `kept_as`), `drive_file_moved`, `drive_file_deleted`, `drive_file_restored`, `drive_file_damaged`, `drive_file_repaired` (a damaged copy downloaded again; library `icloud_drive`, asset id = drivewsid).
 - **Advanced Data Protection:** this account uses it; Drive needs the `X-APPLE-WEBAUTH-PCS-Documents` cookie approved at sign-in, a session cookie without expiry. Its real lifetime is observed from the `drive_sync` outcomes.
 
-## 8h. Container image (NAS mode, milestone 2)
+## 8h. Container image (NAS)
 
 - **Why:** the archive's long-term home is a NAS (owner's choice: UGREEN DXP2800, 2 × HDD in RAID 1), with homecloud running next to its files: SQLite must not live on a network share ("WAL does not work over a network filesystem", sqlite.org/wal.html), and archiving must not depend on the PC being on. Plan: NotepadLLM `notes/homecloud/nas-mode-plan.md`.
 - **Image (`Dockerfile`):** linux/amd64 and linux/arm64; stages: web app (pnpm's own image `ghcr.io/pnpm/pnpm`, pinned by digest at the version `ui/package.json`'s `packageManager` names; the Node.js that `devEngines.runtime` pins, downloaded by `pnpm install --frozen-lockfile` and checked against its checksum in `ui/pnpm-lock.yaml`) → Go cross-compile (CGO off) → kei release binary checked against its published SHA-256 → FFmpeg 9.0.2 from the release tarball, whose signature by FFmpeg's release key `FCF986EA15E6E293A5644F10B4322F04D67658D8` was verified once and whose SHA-256 is pinned; configured with `--disable-autodetect --enable-libwebp --enable-zlib --disable-network`, cross-compiled when the target differs → Debian 13 runtime (kei needs glibc ≥ 2.39 and libdbus). Base images pinned by digest. Tools at `/opt/kei/kei`, `/opt/ffmpeg/bin`; `XDG_STATE_HOME=/state`, `KEI_DATA_DIR=/state/kei`, `XDG_RUNTIME_DIR` in `/tmp` (single-instance lock).
@@ -247,7 +225,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 
 - **Hardening (2026-10-07):** the runtime image never runs as root by default (`USER 65532:65532`; compose sets `PUID:PGID`), and no file in it is setuid or setgid (stripped at build; smartctl keeps its file capabilities). Base images are named in full in each `FROM`, so Dependabot updates their digests; `.dockerignore` keeps every `.env` out of the build context.
 
-## 8i. Remote access (NAS mode, milestone 3)
+## 8i. Remote access (NAS)
 
 - **Design:** the agent keeps listening on loopback only. On the NAS a Tailscale container shares the agent's network namespace and serves it with Tailscale Serve (`deploy/compose.yaml`, `deploy/serve.json`; image `tailscale/tailscale:v1.102.5` pinned by digest, userspace networking): tailnet only, HTTPS with a Let's Encrypt certificate for `<host>.<tailnet>.ts.net`, nothing published on the LAN or the internet. Tailscale's guidance is to keep a served service on localhost (docs "Tailscale Serve").
 - **Tailnet grant:** in userspace networking, tailscaled forwards a tailnet TCP connection to any port of the node to `127.0.0.1` at that port (`wgengine/netstack/netstack.go`, `acceptTCP`, at v1.102.5), so tailnet devices also reach the agent's plain-HTTP listener, where requests still need credentials and the agent cannot tell them from local ones. So the node joins as `tag:homecloud` (`TS_EXTRA_ARGS=--advertise-tags=tag:homecloud`; a tagged node loses its user identity and is matched only by its tag, never by `autogroup:member`, Tailscale kb 1068) and the policy grants `autogroup:member` → `tag:homecloud` `tcp:443` alone, with `tagOwners` letting `autogroup:admin` apply the tag (without it `tailscale up` refuses the tag) and the default allow-all narrowed to `"dst": ["autogroup:member"]` so nothing else reaches the node (README). The tag also gives the node no way into the tailnet: no grant has it as a source. The policy's `tests` assert that a member reaches `tag:homecloud:443` and not the agent's port; Tailscale runs them on every policy change and rejects a change that fails one (kb 1337).
@@ -256,7 +234,7 @@ The archive is the only copy at home until the NAS has a second one (#2), so aft
 - **Verified live (2026-10-06, image `3ebdf43` + `tailscale/tailscale:v1.102.5`, ephemeral auth key):** the app loads at `https://<host>.<tailnet>.ts.net` with a valid certificate and as a secure context; the API refuses calls without credentials; a foreign Host is refused; `homecloud open --print` inside the container signs a browser in; the desktop app pairs through its Settings form (token stored as a generic Windows credential), is told to pair again after a revocation from the browser, and **Disconnect** revokes it there and deletes the credential. Neither container publishes a port. Two findings fixed in `deploy/`: `TZ` for local times in the CLI, and Tailscale appending `-1` to a taken name (so `web.public_origin` must match the name `tailscale status` shows). A container without an auth key gives up after about a minute and restarts with a new login link, so the first start needs `TS_AUTHKEY`.
 - **Alternatives rejected:** listening on the LAN (needs a private CA on every device, exposes the API to every LAN device, cleartext without it); Cloudflare Tunnel (puts the app on the internet, the proxy sees the traffic); plain WireGuard (an open port and a public IP, fails behind CGNAT); Headscale (a server to run). Tailscale's free Personal plan: up to 6 users, unlimited user devices (tailscale.com/pricing, 2026-10-06).
 
-## 8j. Paired devices (NAS mode, milestone 4)
+## 8j. Paired devices (NAS)
 
 - **Credential:** a device token, 256 random bits, returned once by `PairDevice` in exchange for a one-time pairing code (`homecloud pair`; minted like a sign-in code, but refused for signing in and the reverse). Every pairing sends an alert (naming no device): a device keeps its access until it is revoked. The agent stores only its SHA-256 (migration 0005, `paired_devices`; rows are never deleted, revocation sets `revoked_at`) and looks it up per request, so a revocation takes effect at once, open streams and media links included (`auth.Valid`). Revoking a device that may be in someone else's hands also calls for a new `notify.topic`: it has seen the topic alerts go to. Last-seen is written at most once a minute per device.
 - **Rights:** a device token can do what a browser session can (`KindDevice`), not mint login codes, which stays with the agent token on the agent's host. `PairDevice` is open like `ExchangeLoginCode` (the code is the credential) but sets no cookie, so it needs no CSRF check; the Origin allow-list still applies. A device store that cannot be read answers `Unavailable`, never admits.
@@ -446,8 +424,6 @@ The versions are the ones the repository pins, updated together with them (last 
 | restic (off-site copy, §8n) | 0.20.0 | https://github.com/restic/restic/releases/tag/v0.20.0 |
 | rclone (Google Drive for restic, §8n) | 1.76.1 | https://github.com/rclone/rclone/releases/tag/v1.76.1 |
 | smartmontools (container image) | 7.5 (Debian `7.5-2~bpo13+1`, trixie-backports) | https://github.com/smartmontools/smartmontools/releases/tag/RELEASE_7_5, https://packages.debian.org/trixie-backports/smartmontools |
-| pyicloud *(planned, P3 sidecar)* | 2.7.0 | https://pypi.org/project/pyicloud/ |
-| uv *(planned, P3 sidecar)* | 0.12.9 | https://github.com/astral-sh/uv |
 | ntfy | 2.28.0 (server) | https://github.com/binwiederhier/ntfy/releases |
 
 ## 10. Spike findings
@@ -473,18 +449,7 @@ The versions are the ones the repository pins, updated together with them (last 
 - **Throughput:** 27.3 GiB in 7 m 48 s (~60 MB/s) — vs ~1 MB/s through iCloud for Windows.
 - **Write-guard:** one download was rejected with "`.kei-tmp` changed identity" (kei refuses to publish a temp file whose identity changed mid-write; Defender real-time scanning is active on this host — cause unconfirmed) and succeeded on kei's per-asset retry. homecloud must therefore treat kei's per-run failure count as advisory and the manifest + its own hashing as the source of truth.
 - **Live Photos** (kei `src/state/types.rs` + 1,814 live manifest rows): one `asset_id` carries the still as `version=original, media_type=live_photo_image` and the motion clip as `version=live_original, media_type=live_photo_video`; edited Live Photos add `adjusted` + `live_adjusted`. Version keys: `original, medium, thumb, adjusted, alternative, live_original, live_medium, live_thumb, live_adjusted`. Statuses: `pending, policy_excluded, downloaded, failed`. Unknown values are rejected (fail closed).
-- **Ordering:** kei enumerates newest-first; pyicloud's `photos.all` yields oldest-first (first 400 = 2022-06..08). Identity comparison (Spike A) therefore runs after the full sync covers both ranges.
-
-### Spike A — asset identity (passed 2026-10-05) — gate for P3
-
-Compared a read-only pyicloud 2.7.0 listing (400 oldest assets, `spike_a_ids.py`) with the full kei manifest:
-
-- kei `asset_id` = pyicloud `PhotoAsset.asset_id` (the **CPLAsset** record name, which `PhotoAsset.delete()` targets) for **400/400**; 0 matched `master_id` (CPLMaster).
-- Original size, `added_date` (to the second) and filename stem equal for **400/400**.
-- pyicloud reported 252 Live Photos; kei holds both `original` and `live_original` for **252/252**.
-- pyicloud 2.7.0 notes: install with the `[cli]` extra (it imports `rich` unconditionally — pyicloud #361, fixed after 2.7.0); 2FA must follow `request_2fa_code()` → `validate_2fa_code()` → `trust_session()` (as pyicloud's own CLI does), otherwise validation takes the SMS path; `delete()` returns `True` unconditionally (pyicloud #353) — deletions must be confirmed by re-fetch.
-
-Conclusion: deletion addresses assets by kei `asset_id`, cross-checked against size, added date and filename before every delete.
+- **Ordering:** kei enumerates newest-first.
 
 ### Full-library results (2026-10-05)
 
@@ -524,7 +489,7 @@ Immich v3.3.5 (server, machine learning, Valkey and Immich's Postgres, all pinne
 - homecloud's ledger drives the stacks, since the ledger already knows each edit's original (see "Edit stacks" below).
 - The version check is off, and the models are seeded once.
 
-**The opt-in profile:** `deploy/compose.viewer.yaml` (README, "The viewer"). It was run as written against the sample: 150 files imported, none from `Photos/Hidden`, no write errors, and the config applied.
+**The opt-in profile:** `deploy/compose.viewer.yaml` ([nas.md](nas.md#the-viewer)). It was run as written against the sample: 150 files imported, none from `Photos/Hidden`, no write errors, and the config applied.
 - Hidden is masked by an empty read-only tmpfs mounted over `Photos/Hidden`, not by an exclusion pattern, so Immich never sees those files.
 - Immich runs in its own network namespace, and Tailscale Serve proxies port 8443 to it by name. Tailscale v1.104.2 reaches a non-localhost backend with `SystemDial`.
 - `deploy/immich.json` turns the version check off. A setting the config file names is read-only in the web UI; the others are not (since Immich 4).

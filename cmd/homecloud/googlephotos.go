@@ -10,7 +10,7 @@ import (
 func googlePhotosCommands() []*command {
 	return []*command{{
 		name:  "google-photos",
-		usage: "bring in photos from Google Photos (README, \"Photos from Google Photos\")",
+		usage: "bring in photos from Google Photos (docs/usage.md)",
 		subs: []*command{{
 			name:  "unpack",
 			usage: "unpack a Google Takeout export of Google Photos into iphone_photos.inbox; the agent's next sync archives what is new",
@@ -28,7 +28,7 @@ func runGooglePhotosUnpack(ctx context.Context, c *call, from string) (err error
 		return err
 	}
 	if !cfg.IPhonePhotos.Enabled() {
-		return errors.New("the config has no [iphone_photos] section: add it first (README, \"Photos straight from the iPhone\")")
+		return errors.New("the config has no [iphone_photos] section: add it first (docs/configuration.md)")
 	}
 	export, err := takeout.Open(from)
 	if err != nil {

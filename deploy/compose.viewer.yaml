@@ -7,7 +7,7 @@
 #   docker compose -f compose.yaml -f compose.viewer.yaml up -d
 #
 # Immich is then at https://<TS_HOSTNAME>.<your tailnet>.ts.net:8443, once the
-# tailnet policy grants your devices tcp:8443 too (README, "The viewer").
+# tailnet policy grants your devices tcp:8443 too (docs/nas.md).
 
 services:
   # The same node, also serving Immich on port 8443 (serve-viewer.json).

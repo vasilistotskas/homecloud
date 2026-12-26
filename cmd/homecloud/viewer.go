@@ -11,7 +11,7 @@ import (
 func viewerCommands() []*command {
 	return []*command{{
 		name:  "viewer",
-		usage: "connect the agent to the optional viewer, Immich over the archive's Photos (README, \"The viewer\")",
+		usage: "connect the agent to the optional viewer, Immich over the archive's Photos (docs/nas.md)",
 		subs: []*command{{
 			name: "key",
 			usage: "show whether the agent has the viewer's API key; --set saves one, created in Immich (Account settings, API keys) with " +

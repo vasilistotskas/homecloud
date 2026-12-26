@@ -118,7 +118,7 @@ export function FilesPage() {
           <MessageBarBody>
             <MessageBarTitle>No folders are shared here yet</MessageBarTitle>
             Name each folder this page may show in the agent&apos;s config.toml, as a [[files.locations]] entry with a
-            name and a path (README, &quot;Files&quot;), then restart the agent.
+            name and a path (docs/usage.md), then restart the agent.
           </MessageBarBody>
         </MessageBar>
       )}

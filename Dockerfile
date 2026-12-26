@@ -9,7 +9,7 @@
 # its signed release tarball's checksum, smartmontools by
 # its Debian package version. Base images are named in full in each FROM, so
 # Dependabot can keep their digests current (.github/dependabot.yml).
-# Deployment: deploy/compose.yaml and the README.
+# Deployment: deploy/compose.yaml and docs/nas.md.
 
 # The web app, embedded in the agent. Built once, on the build machine, with
 # pnpm's own image at the version ui/package.json's packageManager names (bump

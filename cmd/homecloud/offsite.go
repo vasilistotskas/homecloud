@@ -15,7 +15,7 @@ import (
 func offsiteCommands() []*command {
 	return []*command{{
 		name:  "offsite",
-		usage: "the encrypted off-site copy of the archive (README, \"Off-site copy\")",
+		usage: "the encrypted off-site copy of the archive (docs/offsite-copy.md)",
 		subs: []*command{{
 			name: "init",
 			usage: "create the off-site repository [offsite] names, and its password in this account's state folder " +
@@ -33,7 +33,7 @@ func runOffsiteInit(ctx context.Context, c *call) error {
 		return err
 	}
 	if !cfg.Offsite.Enabled() {
-		return errors.New("the config has no [offsite] section: add it first (README, \"Off-site copy\")")
+		return errors.New("the config has no [offsite] section: add it first (docs/offsite-copy.md)")
 	}
 	repo, err := restic.Configured(cfg.Offsite)
 	if err != nil {
@@ -50,7 +50,7 @@ func runOffsiteInit(ctx context.Context, c *call) error {
 		_, err = os.Stat(repo.RcloneConfig)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			return fmt.Errorf("rclone has no configuration at %s yet: create its remote first (README, \"Off-site copy\")", repo.RcloneConfig)
+			return fmt.Errorf("rclone has no configuration at %s yet: create its remote first (docs/offsite-copy.md)", repo.RcloneConfig)
 		case err != nil:
 			return fmt.Errorf("read rclone's configuration: %w", err)
 		}

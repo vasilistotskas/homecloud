@@ -178,7 +178,7 @@ const (
 	DriveHealthUdisks = "udisks"
 	// DriveHealthSmartctl runs smartctl ([smartctl]), for servers and the
 	// container, which have no udisks. smartctl needs the drives' device
-	// nodes and the capabilities to query them (README, NAS mode).
+	// nodes and the capabilities to query them (docs/nas.md).
 	DriveHealthSmartctl = "smartctl"
 )
 
@@ -264,7 +264,7 @@ type SafeToDelete struct {
 }
 
 // Viewer connects the agent to the optional viewer: Immich, reading the
-// archive's Photos/ (README, "The viewer"). Each cycle the agent asks Immich
+// archive's Photos/ (docs/nas.md). Each cycle the agent asks Immich
 // to scan files that just landed, and stacks every edit over its original
 // there, which Immich cannot pair by itself. Absent
 // when there is no viewer. Its API key is kept apart from this file, in the

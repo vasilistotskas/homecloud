@@ -1,5 +1,5 @@
 // Package viewer keeps the optional viewer, Immich reading the archive's
-// Photos/ (README, "The viewer"), in step with the archive: Immich shows an
+// Photos/ (docs/nas.md), in step with the archive: Immich shows an
 // edit and its original as two items, and only the ledger knows which edit
 // belongs to which original, so the agent stacks them, the edit on top; and
 // Immich scans the folder only nightly, so the agent queues a scan when files

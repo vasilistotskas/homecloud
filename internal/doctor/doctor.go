@@ -149,7 +149,7 @@ func checkOffsite(ctx context.Context, cfg config.Offsite) []Result {
 		path := secrets[name]
 		switch _, err := os.Stat(path); {
 		case errors.Is(err, fs.ErrNotExist):
-			results = append(results, Result{Name: name, Detail: path + ` (not created yet: see README, "Off-site copy")`})
+			results = append(results, Result{Name: name, Detail: path + ` (not created yet: see docs/offsite-copy.md)`})
 		case err != nil:
 			results = append(results, Result{Name: name, Err: err})
 		default:

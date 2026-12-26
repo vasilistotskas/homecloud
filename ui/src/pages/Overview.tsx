@@ -629,7 +629,7 @@ function Hero({ overview, env }: { overview: Overview; env: Env }) {
       tone: "warning",
       icon: <ArrowSyncRegular />,
       title: "Photo syncs keep re-listing your library",
-      body: `The downloader kept its place in iCloud Photos for ${formatCount(checkpoint.blockedCycles)} syncs in a row, so every sync lists the whole library again (${checkpoint.reason}: ${checkpoint.explanation}). Nothing is missed. If it doesn't clear, reset the downloader's place as the README's Operating section describes.`,
+      body: `The downloader kept its place in iCloud Photos for ${formatCount(checkpoint.blockedCycles)} syncs in a row, so every sync lists the whole library again (${checkpoint.reason}: ${checkpoint.explanation}). Nothing is missed. If it doesn't clear, reset the downloader's place as the "When something is wrong" section of docs/usage.md describes.`,
     });
   }
   if (pending > 0n) {

@@ -14,7 +14,7 @@ import (
 // AssetState is the lifecycle state of an asset in the ledger.
 type AssetState string
 
-// Asset states (P1). Deletion states are introduced with the deleter.
+// Asset states.
 const (
 	// StateDiscovered: at least one rendition is not yet downloaded.
 	StateDiscovered AssetState = "discovered"

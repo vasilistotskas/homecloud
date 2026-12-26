@@ -13,7 +13,7 @@
 #
 # The node joins the tailnet as tag:homecloud. Before the first start, let
 # your tailnet's admins own that tag and give your devices port 443 of it
-# alone (README, "On a NAS"): in userspace networking Tailscale hands a
+# alone (docs/nas.md): in userspace networking Tailscale hands a
 # tailnet connection to any port of the node to 127.0.0.1 at that port, so
 # without the policy your devices could also reach the agent's plain-HTTP
 # port, where requests still need a sign-in.
