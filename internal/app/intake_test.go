@@ -218,6 +218,27 @@ func TestTakeInLeavesOutPartOfAPhotoItHas(t *testing.T) {
 	}
 }
 
+// Google Photos' edited version came first: once the phone sends the photo
+// with its edit, that pair is shown and Google's copy is not.
+func TestEditThatCameBeforeItsPhotoIsShownOnce(t *testing.T) {
+	agent, _, _, in := phoneAgent(t)
+	deliver(t, in, "takeout/IMG_2.HEIC", "two, edited")
+	deliver(t, in, "takeout/IMG_3.HEIC", "three")
+	cycleReport(t, agent)
+	icloud := "PrimarySync photo IMG_0001_QUFBQTA.HEIC"
+	if got := libraryNames(t, agent); !slices.Equal(got, []string{icloud, "iPhone photo IMG_2.HEIC", "iPhone photo IMG_3.HEIC"}) {
+		t.Fatalf("library = %q", got)
+	}
+	deliver(t, in, "2026-10-01/IMG_2.HEIC", "two")
+	deliver(t, in, "2026-10-01/IMG_E2.heic", "two, edited")
+	if p := cycleReport(t, agent).Phone; p.TakenIn != 1 || p.Files != 2 {
+		t.Errorf("report = %+v, want the pair", p)
+	}
+	if got := libraryNames(t, agent); !slices.Equal(got, []string{icloud, "iPhone photo IMG_2.HEIC", "iPhone photo IMG_3.HEIC"}) {
+		t.Errorf("library = %q", got)
+	}
+}
+
 // A photo the phone sent first and iCloud brought later is shown once, and
 // only iCloud's is judged for the safe-to-delete report.
 func TestPhotoFromBothIsShownOnce(t *testing.T) {

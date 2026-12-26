@@ -89,11 +89,15 @@ const libraryView = `
 		       max(substr(r.local_path, 1, length(:hidden_dir)) = :hidden_dir) AS hidden
 		FROM assets a JOIN resources r USING (library, asset_id)
 		-- A photo from the phone whose pictures all came through iCloud too is
-		-- shown once, as iCloud's.
+		-- shown once, as iCloud's; one that is the edit of another photo from
+		-- the phone (Google Photos holds edits alone) is shown as that one.
 		WHERE a.library <> :phone OR EXISTS (
 		        SELECT 1 FROM resources p
 		        WHERE p.library = a.library AND p.asset_id = a.asset_id AND p.version IN ('original', 'adjusted')
-		          AND NOT EXISTS (SELECT 1 FROM resources o WHERE o.kei_sha256 = p.kei_sha256 AND o.library <> :phone))
+		          AND NOT EXISTS (
+		                SELECT 1 FROM resources o
+		                WHERE o.kei_sha256 = p.kei_sha256 AND (o.library <> :phone
+		                      OR p.version = 'original' AND o.version = 'adjusted' AND o.asset_id <> p.asset_id)))
 		GROUP BY a.library, a.asset_id),
 	v AS (
 		SELECT library, asset_id, created_at, state,
