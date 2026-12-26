@@ -64,14 +64,14 @@ func TestRendersRealSamples(t *testing.T) {
 func TestRenderArgs(t *testing.T) {
 	got := renderArgs(tool.FFmpegFile("in.HEIC"), "out.webp", "scale=1", true)
 	want := []string{
-		"-nostdin", "-v", "error", "-y", "-protocol_whitelist", "file", "-i", "file:in.HEIC",
+		"-nostdin", "-v", "error", "-y", "-strict", "strict", "-protocol_whitelist", "file", "-i", "file:in.HEIC",
 		"-filter_complex", "[0:g:0]scale=1[o]", "-map", "[o]",
 		"-frames:v", "1", "-c:v", "libwebp", "-quality", "75", "-f", "webp", "out.webp",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("tiled args (-want +got):\n%s", diff)
 	}
-	if got := renderArgs(tool.FFmpegFile("in.MOV"), "out.webp", "scale=1", false); !strings.Contains(strings.Join(got, " "), "-protocol_whitelist file -i file:in.MOV -vf scale=1") {
+	if got := renderArgs(tool.FFmpegFile("in.MOV"), "out.webp", "scale=1", false); !strings.Contains(strings.Join(got, " "), "-strict strict -protocol_whitelist file -i file:in.MOV -vf scale=1") {
 		t.Fatalf("plain args = %v", got)
 	}
 	if got := renderArgs(tool.FFmpegStdin("jpeg_pipe"), "out.webp", "scale=1", false); !strings.Contains(strings.Join(got, " "), "-protocol_whitelist pipe -f jpeg_pipe -i pipe:0 -vf scale=1") {
