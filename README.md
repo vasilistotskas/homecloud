@@ -488,6 +488,25 @@ homecloud knows the file names of [Synctrain](https://github.com/pixelspark/sush
 Syncthing app) with "Save photo adjustment data" on. The app has settings that matter: it must not
 remove photos from the phone, and it skips photos older than six months unless told otherwise.
 
+## Photos from Google Photos
+
+What Google Photos holds comes in as an export. Google gives other apps only the photos they
+uploaded themselves, so there is no way to sync with it.
+
+1. On [takeout.google.com](https://takeout.google.com) choose only Google Photos, and there the years
+   you need rather than albums, as .zip files. "Add to Drive" or a download both work.
+2. Put all of the export's .zip files in one folder, with no other export's.
+3. Run `homecloud google-photos unpack --from <folder>`. It writes the photos and videos to a new folder in
+   `iphone_photos.inbox`, which needs as much free space as the export.
+4. The next sync takes them in like the ones an iPhone sends (see above), so what came through iCloud is not
+   copied again.
+5. Once they are verified and in the off-site copy, the .zip files and the unpacked folder can go.
+
+A file the command cannot place (no record of when it was taken, a kind it does not know, a file the
+export describes but does not hold, as when one of the .zip files is missing) is named, and then
+nothing is unpacked. Dates come from Google's records; its albums, descriptions and places edited in Google
+Photos are not kept. In "Storage saver" quality Google holds compressed copies, not the originals.
+
 ## Configuration
 
 `config.toml` is found in this order: `--config`, then `HOMECLOUD_CONFIG`, then
@@ -512,7 +531,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `[logs]` | `max_size_mb`, `max_backups`: rotation of the agent's log files in `%LOCALAPPDATA%\homecloud\logs` on Windows, and how many crash reports are kept (Linux logs to journald) |
 | `[drive_health]` | Linux only: `source`, where the SMART data of the drives under the archive comes from: `"udisks"` (a desktop's udisks2, no rights needed) or `"smartctl"` (a server or the container). Windows reads NVMe health itself and has no such section |
 | `[viewer]` | Only with the optional viewer (Immich, see "The viewer"): `url` (Immich's origin as the agent reaches it, e.g. `"http://immich-server:2283"`), `photos_path` (where Immich sees `Photos/`, e.g. `"/mnt/archive/Photos"`), `timeout` (one request, 5s–2m). Its API key is not here: `homecloud viewer key --set` saves it |
-| `[iphone_photos]` | Only when an app on the iPhone sends its photos here by itself (see "Photos straight from the iPhone"): `inbox` (the folder the app delivers to, absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and `[[files.locations]]`) |
+| `[iphone_photos]` | Only when photos arrive without iCloud (see "Photos straight from the iPhone" and "Photos from Google Photos"): `inbox` (the folder they are delivered to, absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and `[[files.locations]]`) |
 | `[files]` | Only for the Files page (see "Files"): one `[[files.locations]]` per folder the app may browse, upload into and change, each with `name` (as the app shows it, unique) and `path` (absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and the other locations: neither the same folder nor inside one another), plus `trash_retention` (how long a deleted item stays in its location's trash, 24h–2160h, e.g. `"720h"`) and `upload_expiry` (how long an unfinished upload is kept for resuming, 24h–720h, e.g. `"168h"`) |
 | `[offsite]` | Only with an off-site copy (see "Off-site copy"): `repository` (restic's repository, e.g. `"rclone:homecloud-offsite:homecloud-offsite"`), `restic_binary`, `restic_version`, `rclone_binary` and `rclone_version` (both for a repository starting with `rclone:`, else empty), `interval` (1h–720h), `max_duration` (the longest one run uploads, the next run continues; and then the longest it checks the copy, and the longest it uploads the Files folders, 15m–24h), `read_parts` (each run reads one part of the copy back, so all of it every `read_parts` runs, 1–256), `sample_files` (Photos and iCloud Drive files each run restores and compares with the ledger, 1–1000), `stale_after` (alert when no complete, checked copy is this old, ≥ 2 × `interval`). The password and rclone's configuration are not here: they live in the per-user state folder |
 | `[smartctl]` | Only with `drive_health.source = "smartctl"`: `binary`, `version` (smartctl's `MAJOR.MINOR`, e.g. `"7.5"`), `timeout` (one drive, 10s–10m), `socket` (where the container's smartctl sidecar answers; empty runs smartctl in the agent) |
@@ -540,6 +559,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `homecloud iphone push-key` / `push-key --set` | Show this computer's key for pushed backups, creating it (run where the archive is); `--set` saves that key on the computer that pushes (pasted, or on standard input) |
 | `homecloud viewer key` / `key --set` | Say whether the agent has the viewer's Immich API key; `--set` saves it (pasted, or on standard input) |
 | `homecloud offsite init` | Create the off-site copy's password in the per-user state folder (unless one is there; it is never printed) and its repository (unless it exists) |
+| `homecloud google-photos unpack --from DIR` | Unpack a Google Takeout export of Google Photos (all its .zip files in `DIR`) into `iphone_photos.inbox`, whole or not at all; the agent's next sync archives what is new |
 | `homecloud smartctl serve` | Linux: answer the agent's drive health requests on `smartctl.socket`, the container's smartctl sidecar (`deploy/compose.yaml`) |
 
 `verify`, `quarantine release` and `quarantine repair` write the ledger, which the running agent

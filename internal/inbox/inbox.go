@@ -33,9 +33,12 @@ const (
 	mediaLiveVideo = "live_photo_video"
 )
 
-// liveDir is the folder that holds the videos of Live Photos, in the folder
+// LiveDir is the folder that holds the videos of Live Photos, in the folder
 // structures that sort by type.
-const liveDir = "Live"
+const LiveDir = "Live"
+
+// EditedSuffix ends the name of the edited version of NAME: NAME_edited.HEIC.
+const EditedSuffix = "_edited"
 
 // sidecarExt is Apple's record of an edit. The edited picture is a file of
 // its own, so the record is not taken in; it only tells that one belongs to it.
@@ -48,6 +51,12 @@ var (
 	}
 	videoExts = map[string]bool{".mov": true, ".mp4": true, ".m4v": true}
 )
+
+// IsImage reports whether name is one of a photo.
+func IsImage(name string) bool { return imageExts[strings.ToLower(path.Ext(name))] }
+
+// IsVideo reports whether name is one of a video.
+func IsVideo(name string) bool { return videoExts[strings.ToLower(path.Ext(name))] }
 
 // File is one file of a photo or video.
 type File struct {
@@ -129,7 +138,7 @@ func Scan(fsys fs.FS) (Listing, error) {
 		case ext == sidecarExt:
 			sidecars[key(e.folder, e.stem)] = true
 			return nil
-		case !imageExts[ext] && !videoExts[ext]:
+		case !IsImage(p) && !IsVideo(p):
 			l.Unknown = append(l.Unknown, p)
 			return nil
 		}
@@ -138,11 +147,11 @@ func Scan(fsys fs.FS) (Listing, error) {
 			return err //nolint:wrapcheck // names the file; wrapped below
 		}
 		e.Size, e.ModTime = info.Size(), info.ModTime()
-		if imageExts[ext] {
+		if IsImage(p) {
 			images = append(images, e)
 			return nil
 		}
-		if path.Base(e.folder) == liveDir {
+		if path.Base(e.folder) == LiveDir {
 			e.folder, e.live = path.Dir(e.folder), true
 		}
 		videos = append(videos, e)
@@ -250,7 +259,7 @@ func editOf(stem string) (string, bool) {
 	if n, ok := strings.CutPrefix(stem, "IMG_E"); ok && n != "" {
 		return "IMG_" + n, true
 	}
-	if n, ok := strings.CutSuffix(stem, "_edited"); ok && n != "" {
+	if n, ok := strings.CutSuffix(stem, EditedSuffix); ok && n != "" {
 		return n, true
 	}
 	return "", false

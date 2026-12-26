@@ -37,7 +37,7 @@ Packages:
 
 | Package | Responsibility |
 |---|---|
-| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`, `offsite init`. *(planned: `delete`)* |
+| `cmd/homecloud` | CLI on the standard `flag` package with a small command dispatcher (`dispatch.go`: `--config` before or after the command, help, usage errors exit 2): `archive init`, `doctor`, `verify`, `status`, `quarantine list` / `quarantine release` / `quarantine repair`, `open`, `notify-test`, `install`, `uninstall`, `icloud login` / `icloud status`, `drive ls`, `offsite init`, `google-photos unpack`. *(planned: `delete`)* |
 | `cmd/homecloud-agent` | The headless agent (scheduler loop); see Spike C |
 | `internal/config` | Strict TOML load + validation |
 | `internal/ledger` | SQLite (WAL), embedded migrations (`PRAGMA user_version`), queries, checked snapshots (`VACUUM INTO` + `integrity_check`) |
@@ -56,6 +56,7 @@ Packages:
 | `internal/drive` | iCloud Drive listing, downloads with Apple's signature check, and the never-deleting archive (§8g) |
 | `internal/files` | The Files page: confined folders, resumable uploads (tus), signed downloads, the trash (§8m) |
 | `internal/inbox` | Finds which files of the folder an iPhone delivers to belong to one photo (§8o) |
+| `internal/takeout` | Unpacks a Google Photos export into that folder (§8o) |
 | `internal/iphonebackup` | Reads and judges the local iPhone backups Apple's tools write (§8e) |
 | `internal/iphonecopy` | Verified, hard-link-deduplicated copies of iPhone backups in the archive, and pushing them from another computer (§8e) |
 | `internal/parallel` | `ForEach`: the one bounded worker pool (verification, scrub, Drive downloads) |
@@ -395,6 +396,7 @@ The end state has no iCloud, so photos need another way in. An app on the phone 
 - **Nothing twice:** a photo whose pictures are all held by another library, undamaged, is not copied, whatever its video: with "Optimise iPhone Storage" the phone holds a reduced one (measured, #32). When iCloud brings a photo after the phone did, both are kept on disk and the Library shows iCloud's (`libraryView`).
 - **Copying:** through `iPhone photos\.partial`, hashed while copied, flushed, dated, then renamed to `iPhone photos\YYYY\MM\NAME-<start of the id>.EXT` (UTC month). A file already at that place is adopted when its digest matches (a cycle cut off before it recorded the copy) and is an error otherwise. The inbox is only read. Digests are kept in `inbox_files` (migration 0012) by path, size and time, so each file is read once.
 - **After that** they are photos like the others: verification tiers, scrub, off-site copy, manifest, Library. A repair copies the file again from the inbox, or is abandoned when it is no longer there. They are left out of the safe-to-delete report, which is about iCloud, and of the viewer's edit stacking, which reads `Photos\` alone.
+- **Google Photos (#39):** `homecloud google-photos unpack` (`internal/takeout`) turns a Google Takeout export into files of the inbox, so there is one way in, one library and one set of checks. Google's API gives an app only what it uploaded itself, so an export it is. It reads all .zip files of one export together, as the files of a photo can be spread over them, and matches each to its record by name: the record is called `NAME.EXT.supplemental-metadata`, cut to 46 characters, with the number of a repeated name moved behind it (the naming cases are those in immich-go's tests). A Live Photo's video and an `-edited` version have no record and take their photo's time. Whatever is left, on either side, is an error before anything is written: a photo without a date and a record without a photo are how a missing .zip file shows. The files go to a hidden folder first, renamed when all are there, because half a delivery would be taken in as separate photos.
 - **Not done:** an alert when the phone stops sending (#32), and an own app: Apple lets only an installed app read the photo library, and installing one's own for longer than a week needs the paid developer programme.
 
 ## 9. Dependencies
