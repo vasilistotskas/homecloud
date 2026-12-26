@@ -76,27 +76,27 @@ func open(t *testing.T, dir string) *Export {
 // together, their contents and when they were taken.
 func TestUnpackIsReadByTheInbox(t *testing.T) {
 	dir := export(t, map[string]string{
-		"Takeout/archive_browser.html":                               "<html>",
-		year + "metadata.json":                                       `{"title": "Photos from 2026"}`,
-		year + "IMG_1.HEIC":                                          "live picture",
-		year + "IMG_1.HEIC.supplemental-metadata.json":               rec(1),
-		year + "IMG_1(1).HEIC":                                       "another picture of the name",
-		year + "IMG_1(1).MP4":                                        "its video",
-		year + "IMG_2.JPG.supplemental-metadata.json":                rec(3),
-		year + "IMG_2-edited.JPG":                                    "edit",
-		year + "IMG_3.HEIC":                                          "picture with the name of a video",
-		year + "IMG_3.HEIC.supplemental-metadata.json":               rec(4),
-		year + "IMG_3.MOV":                                           "video with the name of a picture",
-		year + "Screenshot_20231027_123303_Facebook.jpg":             "long name",
-		year + "original_1d4caa6f-16c6-4c3d-901b-9387de10e528_P.jpg": "longer than a record's name",
+		"Takeout/archive_browser.html":                                "<html>",
+		year + "metadata.json":                                        `{"title": "Photos from 2026"}`,
+		year + "IMG_1.HEIC":                                           "live picture",
+		year + "IMG_1.HEIC.supplemental-metadata.json":                rec(1),
+		year + "IMG_1(1).HEIC":                                        "another picture of the name",
+		year + "IMG_1(1)":                                             "its video",
+		year + "IMG_2.JPG.supplemental-metadata.json":                 rec(3),
+		year + "IMG_2-edited.JPG":                                     "edit",
+		year + "IMG_3.HEIC":                                           "picture with the name of a video",
+		year + "IMG_3.HEIC.supplemental-metadata.json":                rec(4),
+		year + "IMG_3.MOV":                                            "video with the name of a picture",
+		year + "Screenshot_20231027_123303_Facebook.jpg":              "long name",
+		year + "temp_image_1065C9AB-64E4-477D-A5E1-4573096BB6EB.webp": "longer name",
 	}, map[string]string{
 		// The other halves are in the second file.
 		year + "IMG_1.MP4": "live video",
 		year + "IMG_1.HEIC.supplemental-metadata(1).json": rec(2),
 		year + "IMG_2.JPG": "before the edit",
-		year + "IMG_3.MOV.supplemental-metadata.json":                rec(5),
-		year + "Screenshot_20231027_123303_Facebook.jpg.supple.json": rec(6),
-		year + "original_1d4caa6f-16c6-4c3d-901b-9387de10e528_.json": rec(7),
+		year + "IMG_3.MOV.supplemental-metadata.json":                                            rec(5),
+		year + "Screenshot_20231027_123303_Facebook.jpg.supplemental-metadata.json":              rec(6),
+		year + "temp_image_1065C9AB-64E4-477D-A5E1-4573096BB6EB.webp.supplemental-metadata.json": rec(7),
 	})
 	e := open(t, dir)
 	if e.ID != exportID || e.Photos != 6 || e.Videos != 1 || e.LiveVideos != 2 || e.Edits != 1 {
@@ -139,7 +139,7 @@ func TestUnpackIsReadByTheInbox(t *testing.T) {
 		"original=before the edit @3h0m0s + adjusted=edit @3h0m0s",
 		"original=live picture @1h0m0s + live_original=live video @1h0m0s",
 		"original=long name @6h0m0s",
-		"original=longer than a record's name @7h0m0s",
+		"original=longer name @7h0m0s",
 		"original=picture with the name of a video @4h0m0s",
 		"original=video with the name of a picture @5h0m0s",
 	}
@@ -217,6 +217,11 @@ func TestOpenRefusesWhatItCannotPlace(t *testing.T) {
 			"an unknown kind",
 			map[string]string{year + "IMG_1.XYZ": "a"},
 			[]string{year + "IMG_1.XYZ: a file of an unknown kind"},
+		},
+		{
+			"no extension",
+			map[string]string{year + "IMG_1": "a", year + "IMG_1" + record: rec(0)},
+			[]string{year + "IMG_1: no extension says"},
 		},
 		{
 			"a name that leads out",

@@ -5,13 +5,12 @@
 //
 //	IMG_1.HEIC                                the photo or video
 //	IMG_1.HEIC.supplemental-metadata.json     its record, with the time it was taken
-//	IMG_1.MP4                                 the video of a Live Photo, without a record
+//	IMG_1.MP4, or IMG_1                       the video of a Live Photo, without a record
 //	IMG_1-edited.HEIC                         its version edited in Google Photos, without a record
 //	IMG_1(1).HEIC                             another photo of the same name
 //	IMG_1.HEIC.supplemental-metadata(1).json  and its record
 //
-// A record's name is cut to 46 characters, without the number and ".json". The
-// files of one photo can be in different .zip files.
+// The files of one photo can be in different .zip files.
 package takeout
 
 import (
@@ -30,7 +29,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/vasilistotskas/homecloud/internal/inbox"
 	"github.com/vasilistotskas/homecloud/internal/platform"
@@ -39,12 +37,12 @@ import (
 const (
 	recordExt    = ".json"
 	recordSuffix = ".supplemental-metadata"
-	// maxRecordName is how long a record's name is at most, in UTF-16 units,
-	// without the number and recordExt.
-	maxRecordName = 46
 	// maxRecordSize bounds what is read of a record; real ones have 1-2 KB.
 	maxRecordSize = 1 << 20
 	editedSuffix  = "-edited"
+	// liveVideoExt is given to the video of a Live Photo that Google leaves
+	// without an extension: the iPhone's own QuickTime file.
+	liveVideoExt = ".MOV"
 	// indexPage is the page Google adds to every export.
 	indexPage = "archive_browser.html"
 	// unpackingDir holds the files until all are there. Package inbox skips
@@ -177,7 +175,7 @@ func (e *Export) plan() error {
 				at = &folder{name: path.Base(dir), records: map[recordKey]*record{}}
 				folders[dir] = at
 			}
-			isMedia := inbox.IsImage(base) || inbox.IsVideo(base)
+			isMedia := inbox.IsImage(base) || inbox.IsVideo(base) || path.Ext(base) == ""
 			switch lower := strings.ToLower(f.Name); {
 			case base == indexPage:
 			case !filepath.IsLocal(filepath.FromSlash(f.Name)) || strings.Contains(f.Name, `\`):
@@ -280,17 +278,10 @@ func (at *folder) addRecord(f *zip.File) error {
 func (at *folder) date() {
 	for i := range at.media {
 		m := &at.media[i]
-		if r := at.records[recordKey{recordName(m.stem + m.ext), m.number}]; r != nil {
+		if r := at.records[recordKey{m.stem + m.ext + recordSuffix, m.number}]; r != nil {
 			m.taken, m.hasRecord, r.used = r.taken, true, true
 		}
 	}
-}
-
-// recordName is the name of the record of the file called name, without its
-// number and ".json".
-func recordName(name string) string {
-	units := utf16.Encode([]rune(name + recordSuffix))
-	return string(utf16.Decode(units[:min(len(units), maxRecordName)]))
 }
 
 // place decides where m goes, by the names package inbox knows. A video with
@@ -298,6 +289,9 @@ func recordName(name string) string {
 // for one.
 func (e *Export) place(at *folder, m media) (file, error) {
 	name := path.Base(m.entry.Name)
+	if m.hasRecord && m.ext == "" {
+		return file{}, errors.New("no extension says whether it is a photo or a video")
+	}
 	if m.hasRecord {
 		if m.image {
 			e.Photos++
@@ -327,7 +321,7 @@ func (e *Export) place(at *folder, m media) (file, error) {
 		return file{}, err
 	}
 	e.LiveVideos++
-	return file{m.entry, path.Join(at.name, inbox.LiveDir, path.Base(of.entry.Name)+m.ext), of.taken}, nil
+	return file{m.entry, path.Join(at.name, inbox.LiveDir, path.Base(of.entry.Name)+cmp.Or(m.ext, liveVideoExt)), of.taken}, nil
 }
 
 // original is the one photo (or video) with a record that a file without one
