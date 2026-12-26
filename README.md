@@ -113,8 +113,9 @@ flowchart TD
     heldalert --> ingest["Ingest kei's manifest into the ledger<br/>(changed or moved files lose their checks;<br/>a repaired asset leaves quarantine)"]
     ingest --> quiet{"kei listed every change, and nothing was<br/>added to iCloud Photos for icloud.quiet_after?"}
     quiet -- yes --> quietalert["Alert (repeated every notify.repeat_every):<br/>the phone may have stopped uploading"]
-    quiet -- no --> verify
-    quietalert --> verify["Verify every unverified file:<br/>size + SHA-256, MP4/MOV box walk, ffprobe"]
+    quiet -- no --> intake
+    quietalert --> intake["Copy what the iPhone sent by itself (iphone_photos.inbox)<br/>and iCloud did not bring into iPhone photos/"]
+    intake --> verify["Verify every unverified file:<br/>size + SHA-256, MP4/MOV box walk, ffprobe"]
     verify --> bad{"Mismatch or<br/>missing file?"}
     bad -- yes --> q["Quarantine the asset, urgent alert<br/>(never deleted from iCloud)"]
     bad -- no --> ok["Verified"]
@@ -153,7 +154,7 @@ every time the agent starts. Browsers sign in with a one-time code from `homeclo
 | Web app (`ui/`) | The whole interface: Overview, Library, Activity, Quarantine, Safe to delete, Settings. Built once and embedded in the agent's binary. | Any browser, served by the agent |
 | Desktop app (`desktop/`) | A native window around the same web app. It talks to this PC's agent or to a paired homecloud on a NAS and keeps its credentials in the OS credential store. | Windows, Linux |
 | kei, FFmpeg, smartctl | Pinned external tools: kei downloads iCloud Photos, `ffprobe` checks videos and `ffmpeg` renders thumbnails, `smartctl` reads drive health in the container. | Next to the agent |
-| The archive | Plain files you can use without homecloud (`Photos/`, `Drive/`, `iPhone backups/`, and `Damaged/` for the files repairs replaced) plus `homecloud.db`, the ledger of what was downloaded, when and how it was verified, `manifest.csv`, and `safe-to-delete.csv`. | One folder: `storage.root` |
+| The archive | Plain files you can use without homecloud (`Photos/`, `iPhone photos/`, `Drive/`, `iPhone backups/`, and `Damaged/` for the files repairs replaced) plus `homecloud.db`, the ledger of what was downloaded, when and how it was verified, `manifest.csv`, and `safe-to-delete.csv`. | One folder: `storage.root` |
 
 ```mermaid
 flowchart LR
@@ -244,6 +245,7 @@ else.
 | `internal/policy`, `internal/export` | What is safe to delete from iCloud; `manifest.csv` and the other exports |
 | `internal/restic` | Running restic for the off-site copy |
 | `internal/icloud`, `internal/drive` | homecloud's own iCloud sign-in and the iCloud Drive archive |
+| `internal/inbox` | Which files of the folder the iPhone sends its photos to belong to one photo |
 | `internal/iphonebackup`, `internal/iphonecopy` | Judging iPhone backups; their verified copies and pushes |
 | `internal/health`, `internal/smartctl` | Drive and RAID health |
 | `internal/alert`, `internal/notify` | When the owner is told of a problem; sending it through ntfy |
@@ -469,6 +471,23 @@ the location's trash (`.homecloud/trash` inside it), which the app restores from
 says as of when, or that the files are on this drive only. On the NAS, mount each folder into the container and name the path the
 container sees.
 
+## Photos straight from the iPhone
+
+Photos can reach the archive without iCloud: an app on the iPhone sends them to a folder on this
+computer, and every sync homecloud copies what is new from that folder (`iphone_photos.inbox`) into
+`<storage.root>/iPhone photos`, verifies it like every other photo and shows it in the Library. The
+off-site copy holds it from its next run.
+
+- homecloud only reads the inbox. A photo deleted on the phone, and so from the inbox, stays in the archive.
+- A photo that also came through iCloud is not copied, and one that comes through iCloud later is shown once.
+- Edits and the videos of Live Photos are kept with their photo.
+- A file homecloud does not know or cannot copy raises an alert and is tried again at every sync.
+- These photos are not on the Safe to delete page, which is about iCloud.
+
+homecloud knows the file names of [Synctrain](https://github.com/pixelspark/sushitrain) (a free
+Syncthing app) with "Save photo adjustment data" on. The app has settings that matter: it must not
+remove photos from the phone, and it skips photos older than six months unless told otherwise.
+
 ## Configuration
 
 `config.toml` is found in this order: `--config`, then `HOMECLOUD_CONFIG`, then
@@ -493,6 +512,7 @@ path it validated. Every key is required; the schema is `internal/config`.
 | `[logs]` | `max_size_mb`, `max_backups`: rotation of the agent's log files in `%LOCALAPPDATA%\homecloud\logs` on Windows, and how many crash reports are kept (Linux logs to journald) |
 | `[drive_health]` | Linux only: `source`, where the SMART data of the drives under the archive comes from: `"udisks"` (a desktop's udisks2, no rights needed) or `"smartctl"` (a server or the container). Windows reads NVMe health itself and has no such section |
 | `[viewer]` | Only with the optional viewer (Immich, see "The viewer"): `url` (Immich's origin as the agent reaches it, e.g. `"http://immich-server:2283"`), `photos_path` (where Immich sees `Photos/`, e.g. `"/mnt/archive/Photos"`), `timeout` (one request, 5s–2m). Its API key is not here: `homecloud viewer key --set` saves it |
+| `[iphone_photos]` | Only when an app on the iPhone sends its photos here by itself (see "Photos straight from the iPhone"): `inbox` (the folder the app delivers to, absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and `[[files.locations]]`) |
 | `[files]` | Only for the Files page (see "Files"): one `[[files.locations]]` per folder the app may browse, upload into and change, each with `name` (as the app shows it, unique) and `path` (absolute; apart from `storage.root`, `backup.dir`, the iPhone backup folders and the other locations: neither the same folder nor inside one another), plus `trash_retention` (how long a deleted item stays in its location's trash, 24h–2160h, e.g. `"720h"`) and `upload_expiry` (how long an unfinished upload is kept for resuming, 24h–720h, e.g. `"168h"`) |
 | `[offsite]` | Only with an off-site copy (see "Off-site copy"): `repository` (restic's repository, e.g. `"rclone:homecloud-offsite:homecloud-offsite"`), `restic_binary`, `restic_version`, `rclone_binary` and `rclone_version` (both for a repository starting with `rclone:`, else empty), `interval` (1h–720h), `max_duration` (the longest one run uploads, the next run continues; and then the longest it checks the copy, and the longest it uploads the Files folders, 15m–24h), `read_parts` (each run reads one part of the copy back, so all of it every `read_parts` runs, 1–256), `sample_files` (Photos and iCloud Drive files each run restores and compares with the ledger, 1–1000), `stale_after` (alert when no complete, checked copy is this old, ≥ 2 × `interval`). The password and rclone's configuration are not here: they live in the per-user state folder |
 | `[smartctl]` | Only with `drive_health.source = "smartctl"`: `binary`, `version` (smartctl's `MAJOR.MINOR`, e.g. `"7.5"`), `timeout` (one drive, 10s–10m), `socket` (where the container's smartctl sidecar answers; empty runs smartctl in the agent) |

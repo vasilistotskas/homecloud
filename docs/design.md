@@ -55,6 +55,7 @@ Packages:
 | `internal/icloud` | homecloud's own iCloud sign-in (SRP, two-factor codes, escrow, ADP approval) and saved session (§8f) |
 | `internal/drive` | iCloud Drive listing, downloads with Apple's signature check, and the never-deleting archive (§8g) |
 | `internal/files` | The Files page: confined folders, resumable uploads (tus), signed downloads, the trash (§8m) |
+| `internal/inbox` | Finds which files of the folder an iPhone delivers to belong to one photo (§8o) |
 | `internal/iphonebackup` | Reads and judges the local iPhone backups Apple's tools write (§8e) |
 | `internal/iphonecopy` | Verified, hard-link-deduplicated copies of iPhone backups in the archive, and pushing them from another computer (§8e) |
 | `internal/parallel` | `ForEach`: the one bounded worker pool (verification, scrub, Drive downloads) |
@@ -74,7 +75,7 @@ Packages:
 
 Process model: a **per-user process launched at logon** by a Task Scheduler user task (`homecloud install`). Not a Windows service: services run in Session 0, which cannot interact with the user's session.
 
-Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6); the optional off-site copy is a restic repository elsewhere (§8n). *(planned: `deletions.jsonl`, P3.)*
+Data layout (root is the required `storage.root`, e.g. `D:\Archive` or `/srv/homecloud`; no default): `homecloud-archive.json` (the archive's identity, §8d), `Photos\` (kei-owned; `Photos\Hidden\` for photos hidden in iCloud), `iPhone photos\` (what the iPhone sent by itself, §8o), `Drive\` (the iCloud Drive archive, §8g), `iPhone backups\` (copies of iPhone backups, §8e), `kei\` (the generated kei config and its sync report; kei's own state lives in `%USERPROFILE%\.config\kei`, §10), `homecloud.db`, `manifest.csv`, `safe-to-delete.csv` (§7), `README.txt` and `.cache\thumbnails\` (hidden, derived). Logs live outside the archive (§8l); ledger snapshots go to `backup.dir` on another drive (§6); the optional off-site copy is a restic repository elsewhere (§8n). *(planned: `deletions.jsonl`, P3.)*
 
 ## 5. Ledger
 
@@ -383,6 +384,18 @@ first recommended (research: NotepadLLM `notes/homecloud/offsite-copy-research.m
   real binaries (CI runs them on Linux and Windows): repository damage, a sample mismatch, a run cut
   at its time limit that the next run completes, the stale alert. Excludes with absolute Windows paths
   checked with `backup --dry-run -vv`. The first real copy (started 2026-12-07 by hand with the job's own paths and excludes) is 291 GB in 10,219 files, uploading at about 11 MB/s.
+
+## 8o. Photos straight from the iPhone (#32, step 2)
+
+The end state has no iCloud, so photos need another way in. An app on the phone delivers files to `iphone_photos.inbox`; how they travel is that app's business (trial and comparison: #32), and homecloud needs only the folder. Absent section: nothing of this runs.
+
+- **When:** in every cycle after kei's ingest, so what iCloud brought is known, and before verification, so the new files are checked in the same cycle. Skipped when kei's ingest failed (the comparison would miss photos) and below the free-space minimum.
+- **Which files belong together** (`inbox.Scan`, reads names only): Synctrain 2.8's names, from its source, in every folder structure it offers. `IMG_E1.HEIC` or `NAME_edited.HEIC` is the edit of `IMG_1.*` or `NAME.*`; `[Live/]IMG_1.MOV` or `IMG_1.HEIC.MOV` is a Live Photo's video. A part whose photo is not there waits, and one that could belong to two photos is not guessed. AAE files (Apple's record of an edit) are not archived: the edited picture is. Hidden files, Syncthing's own folders and its transfers in progress are skipped (Syncthing renames a file into place once it is whole). Any other kind of file raises an alert.
+- **Identity:** library `iPhone` (`ledger.PhoneLibrary`), and as asset id the SHA-256 of the original, or of both digests with an edit. The phone gives no lasting id, and names repeat. So a photo delivered twice is one asset, a later edit is another, and no file is ever replaced; a video that arrives later joins its photo. `created_at` is the file's modification time, which the app sets to the time the photo was taken; `added_at` stays NULL, as it was never added to iCloud Photos.
+- **Nothing twice:** a photo whose pictures are all held by another library, undamaged, is not copied, whatever its video: with "Optimise iPhone Storage" the phone holds a reduced one (measured, #32). When iCloud brings a photo after the phone did, both are kept on disk and the Library shows iCloud's (`libraryView`).
+- **Copying:** through `iPhone photos\.partial`, hashed while copied, flushed, dated, then renamed to `iPhone photos\YYYY\MM\NAME-<start of the id>.EXT` (UTC month). A file already at that place is adopted when its digest matches (a cycle cut off before it recorded the copy) and is an error otherwise. The inbox is only read. Digests are kept in `inbox_files` (migration 0012) by path, size and time, so each file is read once.
+- **After that** they are photos like the others: verification tiers, scrub, off-site copy, manifest, Library. A repair copies the file again from the inbox, or is abandoned when it is no longer there. They are left out of the safe-to-delete report, which is about iCloud, and of the viewer's edit stacking, which reads `Photos\` alone.
+- **Not done:** an alert when the phone stops sending (#32), and an own app: Apple lets only an installed app read the photo library, and installing one's own for longer than a week needs the paid developer programme.
 
 ## 9. Dependencies
 

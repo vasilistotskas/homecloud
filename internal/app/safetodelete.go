@@ -24,7 +24,7 @@ type SafeToDelete struct {
 	Withheld string
 	// Offsite: an off-site copy is configured, so it is part of the rule.
 	Offsite bool
-	// Counts is the number of archived assets per verdict.
+	// Counts is the number of assets archived from iCloud per verdict.
 	Counts map[policy.Verdict]int
 	// Items are the eligible assets, newest first; none when Withheld.
 	Items []ledger.ArchivedAsset
@@ -68,6 +68,9 @@ func BuildSafeToDelete(ctx context.Context, db SafeToDeleteLedger, cfg *config.C
 	}
 	addedBefore := now.Add(-cfg.SafeToDelete.MinAge.Std())
 	err := db.EachArchivedAsset(ctx, func(a ledger.ArchivedAsset) error {
+		if a.Library == ledger.PhoneLibrary {
+			return nil // the phone sent it: it is not in iCloud
+		}
 		v := policy.Judge(a, addedBefore, copiedAt)
 		r.Counts[v]++
 		if v == policy.Eligible && r.Withheld == "" {

@@ -231,6 +231,13 @@ func TestValidate(t *testing.T) {
 		{"files trash kept too briefly", files(func(f *Files) { f.TrashRetention = Duration(time.Hour) }), "files.trash_retention"},
 		{"files uploads kept too long", files(func(f *Files) { f.UploadExpiry = Duration(60 * 24 * time.Hour) }), "files.upload_expiry"},
 		{"files settings without locations", files(func(f *Files) { f.Locations = nil }), "need at least one"},
+		{"iphone photos inbox relative", func(c *Config) { c.IPhonePhotos.Inbox = "inbox" }, "iphone_photos.inbox"},
+		{"iphone photos inbox inside the archive", func(c *Config) { c.IPhonePhotos.Inbox = filepath.Join(testRoot, "inbox") }, "apart from storage.root"},
+		{"iphone photos inbox holds the ledger backups", func(c *Config) { c.IPhonePhotos.Inbox = testTools }, "apart from backup.dir"},
+		{"iphone photos inbox in a files location", func(c *Config) {
+			c.Files = testFiles()
+			c.IPhonePhotos.Inbox = filepath.Join(c.Files.Locations[0].Path, "inbox")
+		}, "apart from files.locations"},
 		{"viewer without url", viewer(func(v *Viewer) { v.URL = "" }), "viewer.url"},
 		{"viewer url with a path", viewer(func(v *Viewer) { v.URL = "http://immich-server:2283/api" }), "viewer.url"},
 		{"viewer url with credentials", viewer(func(v *Viewer) { v.URL = "http://me:pw@immich-server:2283" }), "viewer.url"},

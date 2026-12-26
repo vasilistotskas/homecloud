@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 
 	"github.com/vasilistotskas/homecloud/internal/kei"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
@@ -17,7 +18,8 @@ import (
 
 // DamagedDir is the archive folder (under storage.root) that keeps the files
 // of repaired renditions, under the UTC time the repair was requested and
-// their path inside the Photos folder. homecloud never deletes them.
+// their path inside the Photos folder, or their whole path when the iPhone
+// sent them. homecloud never deletes them.
 const DamagedDir = "Damaged"
 
 // prepareRepairs readies requested repairs for this cycle's download: it moves
@@ -36,8 +38,16 @@ func (a *Agent) prepareRepairs(ctx context.Context) error {
 	defer root.Close() //nolint:errcheck // nothing written through the handle is pending
 
 	var errs []error
-	setAside := repairs[:0]
+	refusePhone, err := a.phoneRepairs(ctx)
+	if err != nil {
+		return err
+	}
+	var setAside, fromPhone []ledger.RepairRendition
 	for _, p := range repairs {
+		if p.Library == ledger.PhoneLibrary && refusePhone(p) != "" {
+			fromPhone = append(fromPhone, p) // it stays where it is
+			continue
+		}
 		if p.SetAsideAt == nil {
 			keptAs, moveErr := a.setAside(root, p)
 			if moveErr == nil {
@@ -52,8 +62,13 @@ func (a *Agent) prepareRepairs(ctx context.Context) error {
 			a.log.InfoContext(ctx, "file set aside for repair", "library", p.Library, "asset", p.AssetID,
 				"version", p.Version, "kept_as", keptAs)
 		}
-		setAside = append(setAside, p)
+		if p.Library == ledger.PhoneLibrary {
+			fromPhone = append(fromPhone, p)
+		} else {
+			setAside = append(setAside, p)
+		}
 	}
+	errs = append(errs, a.abandonRefused(ctx, root, fromPhone, refusePhone))
 	if len(setAside) == 0 {
 		return errors.Join(errs...)
 	}
@@ -65,22 +80,32 @@ func (a *Agent) prepareRepairs(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(append(errs, err)...)
 	}
-	return errors.Join(append(errs, a.abandonRefused(ctx, root, setAside, rows))...)
+	return errors.Join(append(errs, a.abandonRefused(ctx, root, setAside, keiRefusal(rows)))...)
 }
 
-// abandonRefused abandons the repair of every asset with a set-aside
-// rendition kei will not download again, after putting its files back.
-// It runs after kei reconcile, which marks every file missing from its
-// recorded path for download.
-func (a *Agent) abandonRefused(ctx context.Context, root *os.Root, repairs []ledger.RepairRendition, rows []kei.ManifestRow) error {
-	byKey := make(map[ledger.Key]kei.ManifestRow, len(rows))
-	for _, r := range rows {
-		byKey[ledger.Key{Library: r.Library, AssetID: r.AssetID, Version: r.Version}] = r
+// phoneRepairs returns the refusal of the repairs of the iPhone's photos,
+// which this cycle's takeIn copies again from the inbox.
+func (a *Agent) phoneRepairs(ctx context.Context) (func(ledger.RepairRendition) string, error) {
+	files, err := a.db.InboxFiles(ctx)
+	if err != nil {
+		return nil, err
 	}
+	digests := make(map[string]bool, len(files))
+	for _, f := range files {
+		digests[f.SHA256] = true
+	}
+	return func(p ledger.RepairRendition) string { return phoneRepairRefusal(a.cfg.IPhonePhotos, digests, p) }, nil
+}
+
+// abandonRefused abandons the repair of every asset with a rendition that
+// will not come again, as refusal says, after putting its files back.
+func (a *Agent) abandonRefused(ctx context.Context, root *os.Root, repairs []ledger.RepairRendition,
+	refusal func(ledger.RepairRendition) string,
+) error {
 	type asset struct{ library, id string }
 	refused := map[asset]string{}
 	for _, p := range repairs {
-		if reason := refusal(byKey, p); reason != "" {
+		if reason := refusal(p); reason != "" {
 			refused[asset{p.Library, p.AssetID}] = reason
 		}
 	}
@@ -102,7 +127,7 @@ func (a *Agent) abandonRefused(ctx context.Context, root *os.Root, repairs []led
 		a.log.WarnContext(ctx, "repair abandoned", "library", as.library, "asset", as.id, "reason", reason)
 		a.alerts.Event(ctx, notify.Msg{
 			Title:    "homecloud: repair not possible",
-			Body:     "kei will not download a quarantined file again: " + reason + ". The file is back where it was and stays quarantined.",
+			Body:     "A quarantined file cannot be brought back: " + reason + ". The file is where it was and stays quarantined.",
 			Priority: notify.PriorityDefault,
 			Tags:     []string{"warning"},
 		})
@@ -110,9 +135,20 @@ func (a *Agent) abandonRefused(ctx context.Context, root *os.Root, repairs []led
 	return errors.Join(errs...)
 }
 
-// refusal says why kei will not download p again, or "" when it will (or
+// keiRefusal is the refusal of kei's renditions, from its manifest after a
+// reconcile, which marks every file missing from its recorded path for
+// download.
+func keiRefusal(rows []kei.ManifestRow) func(ledger.RepairRendition) string {
+	byKey := make(map[ledger.Key]kei.ManifestRow, len(rows))
+	for _, r := range rows {
+		byKey[ledger.Key{Library: r.Library, AssetID: r.AssetID, Version: r.Version}] = r
+	}
+	return func(p ledger.RepairRendition) string { return keiRefuses(byKey, p) }
+}
+
+// keiRefuses says why kei will not download p again, or "" when it will (or
 // already did).
-func refusal(rows map[ledger.Key]kei.ManifestRow, p ledger.RepairRendition) string {
+func keiRefuses(rows map[ledger.Key]kei.ManifestRow, p ledger.RepairRendition) string {
 	r, ok := rows[p.Key]
 	switch {
 	case !ok:
@@ -134,11 +170,11 @@ func refusal(rows map[ledger.Key]kei.ManifestRow, p ledger.RepairRendition) stri
 // found there.
 func (a *Agent) setAside(root *os.Root, p ledger.RepairRendition) (string, error) {
 	src := p.LocalPath.OS()
-	inPhotos, err := filepath.Rel(kei.PhotosDir, src)
-	if err != nil || !filepath.IsLocal(inPhotos) {
-		return "", fmt.Errorf("%s is not in the archive's %s folder", p.LocalPath, kei.PhotosDir)
+	kept, fromKei := strings.CutPrefix(string(p.LocalPath), kei.PhotosDir+"/")
+	if !filepath.IsLocal(src) || !fromKei && !strings.HasPrefix(kept, PhonePhotosDir+"/") {
+		return "", fmt.Errorf("%s is in neither of the archive's photo folders", p.LocalPath)
 	}
-	dest := filepath.Join(DamagedDir, p.RequestedAt.UTC().Format(platform.FileTimeLayout), inPhotos)
+	dest := filepath.Join(DamagedDir, p.RequestedAt.UTC().Format(platform.FileTimeLayout), filepath.FromSlash(kept))
 	keptAs := filepath.ToSlash(dest)
 
 	srcInfo, srcErr := root.Lstat(src)

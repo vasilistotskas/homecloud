@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/archive"
 	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/drive"
 	"github.com/vasilistotskas/homecloud/internal/iphonecopy"
@@ -131,6 +132,7 @@ func OffsiteSources(cfg *config.Config) (paths, excludes []string) {
 		filepath.Join(root, LedgerFile+"-shm"),
 		filepath.Join(root, drive.Dir, drive.PartialDir),
 		filepath.Join(root, IPhoneCopiesFolder, iphonecopy.PartialPrefix+"*"),
+		archive.Path(phonePartialDir).In(root),
 	}
 	return paths, excludes
 }

@@ -20,6 +20,10 @@ func asBefore0011(t *testing.T, db *DB, paths map[string]string) {
 			t.Fatal(err)
 		}
 	}
+	// What migration 0012 added.
+	if _, err := db.w.ExecContext(ctx, `DROP TABLE inbox_files; DROP INDEX resources_sha256`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.w.ExecContext(ctx, `PRAGMA user_version = 10`); err != nil {
 		t.Fatal(err)
 	}

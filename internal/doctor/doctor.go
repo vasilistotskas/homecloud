@@ -85,6 +85,9 @@ func Running(ctx context.Context, cfg *config.Config) []Result {
 	if cfg.Offsite.Enabled() {
 		results = append(results, checkOffsite(ctx, cfg.Offsite)...)
 	}
+	if cfg.IPhonePhotos.Enabled() {
+		results = append(results, checkDir("iphone photos inbox", cfg.IPhonePhotos.Inbox))
+	}
 	for _, l := range cfg.Files.Locations {
 		results = append(results, checkDir("files location", l.Path))
 	}

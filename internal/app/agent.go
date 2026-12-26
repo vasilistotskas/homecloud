@@ -232,8 +232,10 @@ type CycleReport struct {
 	// Checkpoint is nil when kei wrote no report for the cycle's sync.
 	Checkpoint *Checkpoint        `json:"checkpoint,omitempty"`
 	Ingested   ledger.IngestStats `json:"ingested"`
-	Verified   VerifyStats        `json:"verified"`
-	Error      string             `json:"error,omitempty"`
+	// Phone is what the iPhone sent by itself ([iphone_photos]).
+	Phone    IntakeStats `json:"phone,omitzero"`
+	Verified VerifyStats `json:"verified"`
+	Error    string      `json:"error,omitempty"`
 }
 
 // CycleCheckpointField is CycleReport.Checkpoint's name in the ledger.
@@ -286,7 +288,8 @@ func (a *Agent) Cycle(ctx context.Context) error {
 		}
 		// Files that could not be checked (rep.Verified.Errored) are retried
 		// next cycle, but this cycle did not verify everything it should have.
-		return rep, err == nil && rep.Verified.Mismatched == 0 && rep.Verified.Errored == 0, err
+		return rep, err == nil && rep.Verified.Mismatched == 0 && rep.Verified.Errored == 0 &&
+			rep.Phone.Failed == 0 && rep.Phone.Unknown == 0, err
 	})
 }
 
@@ -359,6 +362,7 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 		errs = append(errs, fmt.Errorf("repairs: %w", err))
 	}
 	outcome, report, err := a.download(ctx)
+	keiErr := err
 	if report != nil {
 		cp, cpErr := a.checkpoint(ctx, report.Stats)
 		rep.Checkpoint = cp
@@ -419,6 +423,14 @@ func (a *Agent) cycle(ctx context.Context) (CycleReport, error) {
 	if listed {
 		if err = a.checkPhotosActivity(ctx); err != nil {
 			errs = append(errs, err)
+		}
+	}
+
+	// After kei's: what came through iCloud is not taken in twice. Not below
+	// the free-space minimum, like a download.
+	if !errors.Is(keiErr, platform.ErrLowSpace) {
+		if rep.Phone, err = a.takeIn(ctx); err != nil {
+			errs = append(errs, fmt.Errorf("photos from the iPhone: %w", err))
 		}
 	}
 

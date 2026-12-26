@@ -95,13 +95,15 @@ type RepairRendition struct {
 	Key
 	// LocalPath is where the downloader keeps the rendition.
 	LocalPath archive.Path
+	// SHA256 is the digest the file had when it was archived.
+	SHA256 string
 	Repair
 }
 
 // Repairs lists every rendition under repair, oldest request first.
 func (db *DB) Repairs(ctx context.Context) (out []RepairRendition, err error) {
 	rows, err := db.r.QueryContext(ctx, `
-		SELECT p.library, p.asset_id, p.version, r.local_path, p.requested_at, p.set_aside_at, coalesce(p.kept_as, '')
+		SELECT p.library, p.asset_id, p.version, r.local_path, r.kei_sha256, p.requested_at, p.set_aside_at, coalesce(p.kept_as, '')
 		FROM rendition_repairs p JOIN resources r USING (library, asset_id, version)
 		ORDER BY p.requested_at, p.library, p.asset_id, p.version`)
 	if err != nil {
@@ -112,7 +114,7 @@ func (db *DB) Repairs(ctx context.Context) (out []RepairRendition, err error) {
 		var p RepairRendition
 		var requested string
 		var setAside sql.NullString
-		if err = rows.Scan(&p.Library, &p.AssetID, &p.Version, &p.LocalPath, &requested, &setAside, &p.KeptAs); err != nil {
+		if err = rows.Scan(&p.Library, &p.AssetID, &p.Version, &p.LocalPath, &p.SHA256, &requested, &setAside, &p.KeptAs); err != nil {
 			return nil, fmt.Errorf("scan repair: %w", err)
 		}
 		if p.RequestedAt, err = parseTime(requested); err != nil {

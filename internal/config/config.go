@@ -45,6 +45,7 @@ type Config struct {
 	Viewer       Viewer       `toml:"viewer"`
 	Files        Files        `toml:"files"`
 	Offsite      Offsite      `toml:"offsite"`
+	IPhonePhotos IPhonePhotos `toml:"iphone_photos"`
 }
 
 // Storage describes the archive.
@@ -278,6 +279,18 @@ type Viewer struct {
 	// Timeout bounds one request to Immich.
 	Timeout Duration `toml:"timeout"`
 }
+
+// IPhonePhotos configures taking in the photos an iPhone sends by itself
+// (docs/design.md §8o). Absent when it sends none.
+type IPhonePhotos struct {
+	// Inbox is the folder an app on the phone delivers its photos to, apart
+	// from the archive. The agent copies them into the archive and only reads
+	// the folder.
+	Inbox string `toml:"inbox"`
+}
+
+// Enabled reports whether photos are taken in from a phone.
+func (p IPhonePhotos) Enabled() bool { return p != (IPhonePhotos{}) }
 
 // Files configures the Files page: the folders the app may browse, upload
 // into and change (docs/design.md §8m). Absent when there are none.
@@ -583,6 +596,7 @@ func (c *Config) Validate() error {
 	}
 
 	c.validateFiles(add)
+	c.validateIPhonePhotos(add)
 	c.validateOffsite(add)
 
 	if c.Logs.MaxSizeMB < 1 || c.Logs.MaxSizeMB > 1024 {
@@ -732,6 +746,31 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	}
 	if s := o.StaleAfter.Std(); s < 2*o.Interval.Std() || s > 8760*time.Hour {
 		add("offsite.stale_after must be between twice offsite.interval and 8760h, got %s", s)
+	}
+}
+
+// validateIPhonePhotos checks [iphone_photos], when it is set: the inbox is a
+// folder of its own, since a sync app writes and deletes there.
+func (c *Config) validateIPhonePhotos(add func(format string, args ...any)) {
+	in := c.IPhonePhotos.Inbox
+	if in == "" {
+		return
+	}
+	if !filepath.IsAbs(in) || filepath.Clean(in) != in {
+		add("iphone_photos.inbox must be a clean absolute path, got %q", in)
+		return
+	}
+	apart := map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir, "iphone_backup.incoming": c.IPhoneBackup.Incoming}
+	for _, d := range c.IPhoneBackup.Dirs {
+		apart["iphone_backup.dirs entry "+d] = d
+	}
+	for _, l := range c.Files.Locations {
+		apart[fmt.Sprintf("files.locations %q", l.Name)] = l.Path
+	}
+	for what, dir := range apart {
+		if dir != "" && nested(in, dir) {
+			add("iphone_photos.inbox %q must be apart from %s (neither the same folder nor inside the other)", in, what)
+		}
 	}
 }
 
