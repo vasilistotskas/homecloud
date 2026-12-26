@@ -62,10 +62,10 @@ type intake struct {
 	root  *os.Root
 	// digests are the recorded digests of the inbox's files, by path.
 	digests map[string]ledger.InboxFile
-	// held are the phone's assets by id and version; elsewhere are the
-	// digests of the sound files of every other library.
-	held      map[string]map[string]ledger.HeldFile
-	elsewhere map[string]bool
+	// held are the phone's assets by id and version, without the files a
+	// repair waits for; archived are the digests of every sound file.
+	held     map[string]map[string]ledger.HeldFile
+	archived map[string]bool
 }
 
 // takeIn takes in what the phone delivered. A photo that fails is tried again
@@ -128,7 +128,7 @@ func (a *Agent) takeIn(ctx context.Context) (st IntakeStats, err error) {
 // openIntake opens both folders, clears what an interrupted cycle left, and
 // reads what is archived already.
 func (a *Agent) openIntake(ctx context.Context) (_ *intake, err error) {
-	in := &intake{a: a, held: map[string]map[string]ledger.HeldFile{}, elsewhere: map[string]bool{}}
+	in := &intake{a: a, held: map[string]map[string]ledger.HeldFile{}, archived: map[string]bool{}}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, in.close())
@@ -151,14 +151,12 @@ func (a *Agent) openIntake(ctx context.Context) (_ *intake, err error) {
 		return nil, err
 	}
 	err = a.db.EachHeldFile(ctx, func(h ledger.HeldFile) error {
-		switch {
-		case h.Library != ledger.PhoneLibrary:
-			// A damaged file is no reason to leave the phone's behind.
-			if !h.Failed && !h.SetAside {
-				in.elsewhere[h.SHA256] = true
-			}
-		case !h.SetAside:
+		if h.Library == ledger.PhoneLibrary {
 			in.hold(h)
+		}
+		// A damaged file is no reason to leave the phone's behind.
+		if !h.Failed && !h.SetAside {
+			in.archived[h.SHA256] = true
 		}
 		return nil
 	})
@@ -168,11 +166,15 @@ func (a *Agent) openIntake(ctx context.Context) (_ *intake, err error) {
 	return in, nil
 }
 
+// hold records a file of the phone's assets. One that a repair set aside is
+// missing, but its asset is known, so take copies it again.
 func (in *intake) hold(h ledger.HeldFile) {
 	if in.held[h.AssetID] == nil {
 		in.held[h.AssetID] = map[string]ledger.HeldFile{}
 	}
-	in.held[h.AssetID][h.Version] = h
+	if !h.SetAside {
+		in.held[h.AssetID][h.Version] = h
+	}
 }
 
 func (in *intake) close() error {
@@ -208,8 +210,9 @@ func (in *intake) forgetGone(ctx context.Context, l inbox.Listing) error {
 // The asset's id comes from its pictures alone (phoneAssetID), so a photo
 // delivered twice is one asset, and a later edit is another: neither replaces
 // a file. A video that arrives after its photo joins it. A photo whose
-// pictures all came through iCloud is left out: that asset has the original
-// video too, where the phone may hold a reduced one.
+// pictures are all archived with another one is left out: iCloud's asset has
+// the original video too, where the phone may hold a reduced one, and of an
+// edited photo Google Photos holds the edited version alone.
 func (in *intake) take(ctx context.Context, item inbox.Item) (files int, size int64, err error) {
 	sums := map[string]string{}
 	for _, f := range item.Files() {
@@ -219,7 +222,7 @@ func (in *intake) take(ctx context.Context, item inbox.Item) (files int, size in
 	}
 	id := phoneAssetID(sums)
 	held := in.held[id]
-	if held == nil && in.elsewhere[sums[ledger.VersionOriginal]] && (item.Edited == nil || in.elsewhere[sums[ledger.VersionAdjusted]]) {
+	if held == nil && in.archived[sums[ledger.VersionOriginal]] && (item.Edited == nil || in.archived[sums[ledger.VersionAdjusted]]) {
 		return 0, 0, nil
 	}
 	var missing []inbox.File
@@ -265,6 +268,7 @@ func (in *intake) take(ctx context.Context, item inbox.Item) (files int, size in
 			Key:       ledger.Key{Library: r.Library, AssetID: r.AssetID, Version: r.Version},
 			LocalPath: r.LocalPath, SHA256: r.SHA256,
 		})
+		in.archived[r.SHA256] = true
 	}
 	return files, size, nil
 }

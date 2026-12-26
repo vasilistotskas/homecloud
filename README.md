@@ -507,6 +507,9 @@ export describes but does not hold, as when one of the .zip files is missing) is
 nothing is unpacked. Dates come from Google's records; its albums, descriptions and places edited in Google
 Photos are not kept. In "Storage saver" quality Google holds compressed copies, not the originals.
 
+Of a photo edited on the iPhone, Google Photos holds only the edited version. The unedited one is on the
+phone, and comes only from there: let the phone's app deliver those photos too, before they are deleted.
+
 ## Configuration
 
 `config.toml` is found in this order: `--config`, then `HOMECLOUD_CONFIG`, then

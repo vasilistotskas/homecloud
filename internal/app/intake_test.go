@@ -202,6 +202,22 @@ func TestTakeInLeavesOutWhatICloudHas(t *testing.T) {
 	}
 }
 
+// Google Photos holds only the edited version of an edited photo: when the
+// phone sent both, Google's copy adds nothing.
+func TestTakeInLeavesOutPartOfAPhotoItHas(t *testing.T) {
+	agent, _, _, in := phoneAgent(t)
+	deliver(t, in, "2026-10-01/IMG_2.HEIC", "two")
+	deliver(t, in, "2026-10-01/IMG_E2.heic", "two, edited")
+	deliver(t, in, "takeout/IMG_2.HEIC", "two, edited")
+	if p := cycleReport(t, agent).Phone; p.Listed != 2 || p.TakenIn != 1 || p.Files != 2 {
+		t.Errorf("report = %+v, want the pair alone", p)
+	}
+	deliver(t, in, "takeout/IMG_2(1).HEIC", "two, edited")
+	if p := cycleReport(t, agent).Phone; p.Listed != 3 || p.TakenIn != 0 {
+		t.Errorf("second report = %+v", p)
+	}
+}
+
 // A photo the phone sent first and iCloud brought later is shown once, and
 // only iCloud's is judged for the safe-to-delete report.
 func TestPhotoFromBothIsShownOnce(t *testing.T) {
