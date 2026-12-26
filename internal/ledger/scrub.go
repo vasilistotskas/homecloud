@@ -19,26 +19,38 @@ type ScrubTarget struct {
 	SHA256    string
 }
 
-// ScrubBatch returns the share fraction (0, 1] of verified renditions whose
-// content was confirmed longest ago, never-scrubbed first, and the number of
-// renditions eligible for scrubbing. A non-empty archive always yields at
-// least one target, so every rendition is re-checked within 1/fraction runs.
+// unconfirmed is true for a verified rendition no scrub has read back since
+// its last tier passed (policy.Judge's awaiting scrub). A pass sets
+// last_scrub_at to its own time. Compared as instants: the RFC 3339 text has a
+// varying number of fractional digits.
+const unconfirmed = `(r.last_scrub_at IS NULL OR unixepoch(r.last_scrub_at, 'subsec') <= max(
+	unixepoch(r.verified_content_at, 'subsec'),
+	coalesce(unixepoch(r.verified_structure_at, 'subsec'), 0),
+	coalesce(unixepoch(r.verified_probe_at, 'subsec'), 0)))`
+
+// ScrubBatch returns the verified renditions no scrub has read back yet, all
+// of them, then the share fraction (0, 1] of the others, those whose content
+// was confirmed longest ago first; and the number of renditions eligible for
+// scrubbing. So a new file is proven by the next scrub, and every other one is
+// re-checked within 1/fraction runs.
 func (db *DB) ScrubBatch(ctx context.Context, fraction float64) (_ []ScrubTarget, eligible int, err error) {
+	var fresh int
 	if countErr := db.r.QueryRowContext(ctx, `
-		SELECT count(*) FROM resources r JOIN assets a USING (library, asset_id)
-		WHERE a.state = ? AND r.failure IS NULL`, StateVerified).Scan(&eligible); countErr != nil {
+		SELECT count(*), count(*) FILTER (WHERE `+unconfirmed+`) FROM resources r JOIN assets a USING (library, asset_id)
+		WHERE a.state = ? AND r.failure IS NULL`, StateVerified).Scan(&eligible, &fresh); countErr != nil {
 		return nil, 0, fmt.Errorf("count scrub candidates: %w", countErr)
 	}
-	limit, err := scrubLimit(eligible, fraction)
+	limit, err := scrubLimit(eligible-fresh, fraction)
 	if err != nil {
 		return nil, 0, err
 	}
+	limit += fresh
 
 	rows, err := db.r.QueryContext(ctx, `
 		SELECT r.library, r.asset_id, r.version, r.local_path, r.size_bytes, r.kei_sha256
 		FROM resources r JOIN assets a USING (library, asset_id)
 		WHERE a.state = ? AND r.failure IS NULL
-		ORDER BY r.last_scrub_at NULLS FIRST, r.library, r.asset_id, r.version
+		ORDER BY `+unconfirmed+` DESC, r.last_scrub_at NULLS FIRST, r.library, r.asset_id, r.version
 		LIMIT ?`, StateVerified, limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("query scrub batch: %w", err)

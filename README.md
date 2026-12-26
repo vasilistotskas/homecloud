@@ -123,7 +123,7 @@ flowchart TD
     ok --> after["Health of every drive and RAID array under the archive<br/>(SMART, md) · manifest.csv · thumbnails"]
     after --> std["safe-to-delete.csv: items whose every file was verified,<br/>then re-hashed by a scrub, in iCloud longer than<br/>safe_to_delete.min_age, not quarantined or under repair, and in the off-site copy<br/>(lists nothing unless every drive is OK<br/>and the off-site copy is current)"]
     std --> due{"Maintenance due?"}
-    due -- "scrub (schedule.scrub_interval)" --> scrub["Re-hash the photo and Drive files confirmed longest ago<br/>(schedule.scrub_fraction of each per run)"]
+    due -- "scrub (schedule.scrub_interval)" --> scrub["Re-hash the photos no scrub has read back yet, and the photo<br/>and Drive files confirmed longest ago<br/>(schedule.scrub_fraction of each per run)"]
     due -- "iCloud Drive (drive.sync_interval)" --> dsync["List iCloud Drive; download new/changed files,<br/>check size + Apple's signature (ZIP check for packages),<br/>keep replaced copies in .versions, record deletions"]
     due -- "backup (backup.interval)" --> snap["Checked ledger snapshot to backup.dir"]
     due -- "iPhone backups (iphone_backup.check_interval)" --> phone["Judge every device backup: encrypted, finished,<br/>newer than max_age, not shrunk; read every file<br/>once per read_interval; copy healthy ones (and take in<br/>pushed ones) as verified copies, keep iphone_backup.keep"]
@@ -571,10 +571,10 @@ set, it lists only items that the last good off-site run holds. It lists nothing
 while a drive under the archive is not OK or was not checked for `safe_to_delete.health_max_age`,
 and while the off-site copy is incomplete, damaged or older than `offsite.stale_after`. Without
 `[offsite]` it warns that the archive becomes the only copy (`offsite_copy` is `no` in the CSV).
-The scrub re-checks
-`schedule.scrub_fraction` of the archive per run, so items join the list gradually after they are
-archived. homecloud deletes nothing: delete them in Apple's Photos app, which keeps them in
-Recently Deleted for 30 days. An item you already deleted in iCloud stays listed: the kei
+The next scrub reads new files back, so items join the list within `schedule.scrub_interval`
+of being archived, once they are old enough. homecloud deletes nothing: delete them in Apple's
+Photos app, which keeps them in Recently Deleted for 30 days, but only while iCloud storage is
+within its limit; over it [they are gone at once](https://support.apple.com/en-us/108922). An item you already deleted in iCloud stays listed: the kei
 homecloud uses does not report deletions yet (newer ones do: homecloud #16, #30).
 
 **Restore the ledger** from a snapshot: stop the agent, delete `homecloud.db-wal` and

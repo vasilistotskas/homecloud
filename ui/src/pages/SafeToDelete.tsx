@@ -117,7 +117,9 @@ export function SafeToDeletePage() {
         file was verified and later checked again on disk, they were added to iCloud
         {r === undefined ? " long enough ago" : ` more than ${formatSpan(r.minAgeSeconds)} ago`}, none is in quarantine,
         {r?.offsite === true ? " the off-site copy holds them too," : ""} and the archive drive is healthy. homecloud
-        deletes nothing; delete them in Apple&apos;s Photos app, which keeps them in Recently Deleted for 30 days.
+        deletes nothing; delete them in Apple&apos;s Photos app, which keeps them in Recently Deleted for 30 days, but
+        only while your iCloud storage is within its limit: over it, they are gone at once. A photo you added since,
+        even one taken long ago, may not be in the archive yet, so delete only what is listed here.
       </Text>
       {report.isPending && <Spinner label="Checking the archive…" />}
       {report.isError && (
@@ -133,7 +135,7 @@ function Report({ report: r }: { report: SafeToDelete }) {
   const waiting = [
     {
       n: r.awaitingScrub,
-      text: "not checked again on disk yet (the scrub re-checks a share of the archive on its schedule)",
+      text: "not checked again on disk yet (the next scrub does it)",
     },
     { n: r.tooRecent, text: `added to iCloud less than ${formatSpan(r.minAgeSeconds)} ago` },
     { n: r.awaitingOffsite, text: "not in the off-site copy yet (its next run takes them)" },

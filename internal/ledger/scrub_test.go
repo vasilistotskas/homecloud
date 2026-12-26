@@ -25,11 +25,12 @@ func TestScrubBatchRotates(t *testing.T) {
 	}
 	ingest(t, db, rendition("U", "original", "photo", true)) // downloaded, not verified: not eligible
 
-	// Verification set last_scrub_at = t0 for all four; a newer scrub of A and B
-	// puts C and D first.
-	for _, id := range []string{"A", "B"} {
-		if err := db.RecordScrub(ctx, Key{"PrimarySync", id, "original"}, t0.Add(time.Hour)); err != nil {
-			t.Fatal(err)
+	// All four were read back once; a newer scrub of A and B puts C and D first.
+	for i, ids := range [][]string{{"A", "B", "C", "D"}, {"A", "B"}} {
+		for _, id := range ids {
+			if err := db.RecordScrub(ctx, Key{"PrimarySync", id, "original"}, t0.Add(time.Duration(i+1)*time.Hour)); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	batch, eligible, err := db.ScrubBatch(ctx, 0.5)
@@ -53,6 +54,38 @@ func TestScrubBatchRotates(t *testing.T) {
 	}
 	if err := db.RecordScrub(ctx, Key{"PrimarySync", "nope", "original"}, t0); err == nil {
 		t.Fatal("scrub of an unknown rendition recorded")
+	}
+}
+
+// A file no scrub has read back since it was verified is read by the next one,
+// whatever the share: until then it is not proven (policy.AwaitingScrub).
+func TestScrubBatchReadsNewFilesFirst(t *testing.T) {
+	db, _ := openTemp(t)
+	ctx := context.Background()
+	for _, id := range []string{"A", "B", "C", "D"} {
+		ingest(t, db, rendition(id, "original", "photo", true))
+		pass(t, db, id, "original", TierContent, TierStructure)
+	}
+	// None was read back: all of them, then none is left over for the share.
+	batch, _, err := db.ScrubBatch(ctx, 0.01)
+	if err != nil || !slices.Equal(scrubIDs(batch), []string{"A", "B", "C", "D"}) {
+		t.Fatalf("first batch = %v, %v; want all four", scrubIDs(batch), err)
+	}
+	for _, id := range []string{"A", "B"} {
+		if err = db.RecordScrub(ctx, Key{"PrimarySync", id, "original"}, t0.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, id := range []string{"C", "D"} {
+		if err = db.RecordScrub(ctx, Key{"PrimarySync", id, "original"}, t0.Add(time.Duration(i+1)*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A and B were read before they passed, which proves nothing of the pass;
+	// C is the one confirmed longest ago.
+	batch, eligible, err := db.ScrubBatch(ctx, 0.01)
+	if err != nil || eligible != 4 || !slices.Equal(scrubIDs(batch), []string{"A", "B", "C"}) {
+		t.Fatalf("next batch = %v of %d, %v; want [A B C] of 4", scrubIDs(batch), eligible, err)
 	}
 }
 
