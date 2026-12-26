@@ -297,6 +297,11 @@ function FolderView({
         locks, uploads stop and carry on from where they stopped when you come back. Nothing is replaced: a file whose
         name is taken is saved as “name (2)”.
       </Text>
+      <Text className={styles.intro}>
+        On an iPhone, save photos and videos to the Files app and upload them with “Choose Files”. “Photo Library”
+        converts HEIC photos to JPEG and HEVC videos to H.264, and leaves out the video of a Live Photo. Saving a Live
+        Photo to the Files app can leave its video out too.
+      </Text>
       <div className={styles.bar}>
         <Button
           appearance="primary"

@@ -461,7 +461,9 @@ path = 'E:\Uploads'
 Only these folders are reachable, never the archive: a location must be apart from
 `storage.root`, so name `E:\Uploads` and `E:\Videos` rather than `E:\`. A folder added to the
 drive later shows only once it is named here. Uploads resume after a dropped connection, and
-nothing is ever replaced: a file with a taken name is saved as `name (2).ext`. Deleting moves to
+nothing is ever replaced: a file with a taken name is saved as `name (2).ext`. On an iPhone, save
+photos and videos to the Files app and upload them with **Choose Files**: from **Photo Library**, Safari
+sends converted copies without the video of a Live Photo (docs/design.md §8m). Deleting moves to
 the location's trash (`.homecloud/trash` inside it), which the app restores from until
 `trash_retention` ends. With `[offsite]` set, every folder is part of the off-site copy; the page
 says as of when, or that the files are on this drive only. On the NAS, mount each folder into the container and name the path the

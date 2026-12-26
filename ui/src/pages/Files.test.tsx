@@ -137,6 +137,18 @@ describe("Files", () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  it("says which way of uploading keeps an iPhone's originals", async () => {
+    navigate("/files");
+    render(<App transport={agent(newCalls())} platform={testPlatform()} />);
+    expect(
+      await screen.findByText(
+        "On an iPhone, save photos and videos to the Files app and upload them with “Choose Files”. “Photo Library” " +
+          "converts HEIC photos to JPEG and HEVC videos to H.264, and leaves out the video of a Live Photo. Saving a " +
+          "Live Photo to the Files app can leave its video out too.",
+      ),
+    ).toBeVisible();
+  });
+
   it("creates a folder where it is, and shows the agent's reason when it refuses", async () => {
     const calls = newCalls();
     navigate("/files", { search: { loc: "Uploads", path: "Phone" } });
