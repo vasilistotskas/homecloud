@@ -16,6 +16,8 @@ import (
 	"github.com/vasilistotskas/homecloud/internal/policy"
 )
 
+const phoneQuietAfter = 5 * 24 * time.Hour
+
 var phoneTaken = time.Date(2026, 9, 30, 23, 30, 0, 0, time.UTC)
 
 // phoneAgent is an agent whose archive holds the fixture's photo from iCloud
@@ -25,7 +27,7 @@ func phoneAgent(t *testing.T) (agent *Agent, notes *recordingNotifier, clock *ti
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
 	agent, notes = newTestAgent(t, fixture(t, false), "0", &now)
 	inboxDir = t.TempDir()
-	agent.cfg.IPhonePhotos = config.IPhonePhotos{Inbox: inboxDir}
+	agent.cfg.IPhonePhotos = config.IPhonePhotos{Inbox: inboxDir, QuietAfter: config.Duration(phoneQuietAfter)}
 	return agent, notes, &now, inboxDir
 }
 
@@ -276,6 +278,44 @@ func TestPhotoFromBothIsShownOnce(t *testing.T) {
 }
 
 // What cannot be archived alerts, and does not hold up the rest.
+func TestAlertsWhenThePhoneStopsSending(t *testing.T) {
+	agent, notes, clock, in := phoneAgent(t)
+	const title = "homecloud: no new photos from your iPhone"
+	alerts := func() (n int) {
+		t.Helper()
+		cycleReport(t, agent)
+		for _, got := range notes.titles() {
+			if got == title {
+				n++
+			}
+		}
+		return n
+	}
+	start := *clock
+	*clock = start.Add(100 * 24 * time.Hour)
+	if n := alerts(); n != 0 {
+		t.Fatalf("%d alerts before anything arrived", n)
+	}
+	deliver(t, in, "d/IMG_1.HEIC", "one")
+	arrived := *clock
+	if n := alerts(); n != 0 {
+		t.Fatalf("%d alerts as a photo arrives", n)
+	}
+	*clock = arrived.Add(phoneQuietAfter)
+	if n := alerts(); n != 0 {
+		t.Fatalf("%d alerts at the limit", n)
+	}
+	*clock = arrived.Add(phoneQuietAfter + time.Hour)
+	if n := alerts(); n != 1 {
+		t.Fatalf("%d alerts past the limit, want 1", n)
+	}
+	deliver(t, in, "d/IMG_2.HEIC", "two")
+	*clock = clock.Add(30 * 24 * time.Hour)
+	if n := alerts(); n != 1 {
+		t.Fatalf("%d alerts after a new photo, want no other", n)
+	}
+}
+
 func TestTakeInAlertsOnAnUnknownFile(t *testing.T) {
 	agent, notes, _, in := phoneAgent(t)
 	deliver(t, in, "d/IMG_1.HEIC", "one")

@@ -74,6 +74,26 @@ func (db *DB) ForgetInboxFiles(ctx context.Context, paths []string) error {
 	})
 }
 
+// NewestArrival returns when the newest file of PhoneLibrary was archived, or
+// nil when there is none.
+func (db *DB) NewestArrival(ctx context.Context) (*time.Time, error) {
+	var at string
+	// Compared as instants, like NewestAddition.
+	err := db.r.QueryRowContext(ctx, `SELECT downloaded_at FROM resources WHERE library = ? AND downloaded_at IS NOT NULL
+		ORDER BY unixepoch(downloaded_at, 'subsec') DESC LIMIT 1`, PhoneLibrary).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil //nolint:nilnil // nothing has arrived yet
+	}
+	if err != nil {
+		return nil, fmt.Errorf("newest arrival: %w", err)
+	}
+	t, err := parseTime(at)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 // HeldFile is a rendition the ledger records a file for.
 type HeldFile struct {
 	Key

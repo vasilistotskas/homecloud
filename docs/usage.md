@@ -124,11 +124,24 @@ off-site copy holds it from its next run.
 - A photo that also came through iCloud is not copied, and one that comes through iCloud later is shown once.
 - Edits and the videos of Live Photos are kept with their photo.
 - A file homecloud does not know or cannot copy raises an alert and is tried again at every sync.
+- Nothing new for `iphone_photos.quiet_after` raises an alert too: the phone may have stopped sending.
 - These photos are not on the Safe to delete page, which is about iCloud.
 
-homecloud knows the file names of [Synctrain](https://github.com/pixelspark/sushitrain) (a free
-Syncthing app) with "Save photo adjustment data" on. The app has settings that matter: it must not
-remove photos from the phone, and it skips photos older than six months unless told otherwise.
+homecloud knows the file names of [Synctrain](https://github.com/pixelspark/sushitrain), a free
+[Syncthing](https://syncthing.net) app. To set it up:
+
+1. Run Syncthing on this computer, started at logon, with a **receive only** folder inside the inbox. Let it listen on
+   `127.0.0.1:22000` only, with discovery, relays and NAT traversal off, and publish that port to your own devices with
+   `tailscale serve --bg --tcp=22000 tcp://127.0.0.1:22000`.
+2. In Synctrain add this computer (`tcp://<name>.<tailnet>.ts.net:22000`) and share a folder with it.
+3. In Synctrain's Photo back-up settings choose Camera roll and that folder, and turn on Photos, Live photos, Videos, "Save photo
+   adjustment data" and "Copy photos periodically in the background". Leave "Remove saved photos from source" and
+   "Do not save photos older than six months" off.
+4. In its Background synchronization settings turn on "While charging (long)": iOS then lets it copy while the phone
+   charges, when iOS sees fit. Do not swipe the app away, or iOS stops giving it time.
+
+The app makes its copies on the phone first, so what it sends takes the space twice there, and of two photos with
+the same name on the same day it sends one.
 
 ## Photos from Google Photos
 

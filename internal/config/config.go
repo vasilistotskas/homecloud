@@ -287,6 +287,9 @@ type IPhonePhotos struct {
 	// from the archive. The agent copies them into the archive and only reads
 	// the folder.
 	Inbox string `toml:"inbox"`
+	// QuietAfter is how long nothing new may arrive before the agent alerts
+	// that the phone may have stopped sending.
+	QuietAfter Duration `toml:"quiet_after"`
 }
 
 // Enabled reports whether photos are taken in from a phone.
@@ -752,10 +755,13 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 // validateIPhonePhotos checks [iphone_photos], when it is set: the inbox is a
 // folder of its own, since a sync app writes and deletes there.
 func (c *Config) validateIPhonePhotos(add func(format string, args ...any)) {
-	in := c.IPhonePhotos.Inbox
-	if in == "" {
+	if !c.IPhonePhotos.Enabled() {
 		return
 	}
+	if q := c.IPhonePhotos.QuietAfter.Std(); q < 24*time.Hour || q > 8760*time.Hour {
+		add("iphone_photos.quiet_after must be between 24h and 8760h, got %s", q)
+	}
+	in := c.IPhonePhotos.Inbox
 	if !filepath.IsAbs(in) || filepath.Clean(in) != in {
 		add("iphone_photos.inbox must be a clean absolute path, got %q", in)
 		return

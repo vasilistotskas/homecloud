@@ -231,6 +231,7 @@ func TestValidate(t *testing.T) {
 		{"files trash kept too briefly", files(func(f *Files) { f.TrashRetention = Duration(time.Hour) }), "files.trash_retention"},
 		{"files uploads kept too long", files(func(f *Files) { f.UploadExpiry = Duration(60 * 24 * time.Hour) }), "files.upload_expiry"},
 		{"files settings without locations", files(func(f *Files) { f.Locations = nil }), "need at least one"},
+		{"iphone photos without a quiet limit", func(c *Config) { c.IPhonePhotos.Inbox = filepath.Join(filepath.Dir(testRoot), "phone") }, "iphone_photos.quiet_after"},
 		{"iphone photos inbox relative", func(c *Config) { c.IPhonePhotos.Inbox = "inbox" }, "iphone_photos.inbox"},
 		{"iphone photos inbox inside the archive", func(c *Config) { c.IPhonePhotos.Inbox = filepath.Join(testRoot, "inbox") }, "apart from storage.root"},
 		{"iphone photos inbox holds the ledger backups", func(c *Config) { c.IPhonePhotos.Inbox = testTools }, "apart from backup.dir"},

@@ -32,6 +32,9 @@ const phonePartialDir = PhonePhotosDir + "/.partial"
 // alertIntake: photos the phone delivered could not be taken in.
 const alertIntake = "phone-intake"
 
+// alertPhoneQuiet: nothing arrived for longer than iphone_photos.quiet_after.
+const alertPhoneQuiet = "phone-quiet"
+
 // maxIntakeFailures bounds how many failure messages a report keeps.
 const maxIntakeFailures = 20
 
@@ -122,7 +125,29 @@ func (a *Agent) takeIn(ctx context.Context) (st IntakeStats, err error) {
 	}
 	a.log.InfoContext(ctx, "photos from the iPhone taken in", "listed", st.Listed, "taken_in", st.TakenIn, "files", st.Files,
 		"bytes", st.Bytes, "waiting", st.Waiting, "unknown", st.Unknown, "failed", st.Failed)
-	return st, nil
+	return st, a.checkPhoneActivity(ctx)
+}
+
+// checkPhoneActivity alerts when nothing new arrived for
+// iphone_photos.quiet_after: the app may have stopped sending, which nothing
+// else would show. It judges only once something has arrived.
+func (a *Agent) checkPhoneActivity(ctx context.Context) error {
+	newest, err := a.db.NewestArrival(ctx)
+	if err != nil || newest == nil {
+		return err
+	}
+	quiet := a.now().Sub(*newest)
+	if quiet <= a.cfg.IPhonePhotos.QuietAfter.Std() {
+		return nil
+	}
+	a.alerts.Lasting(ctx, alertPhoneQuiet, notify.Msg{
+		Title: "homecloud: no new photos from your iPhone",
+		Body: fmt.Sprintf("Nothing has arrived from your iPhone for %d days. Photos taken since then may be only on the phone: "+
+			"open the app that sends them and check that it still does.", int(quiet.Hours()/24)),
+		Priority: notify.PriorityHigh,
+		Tags:     []string{"warning"},
+	})
+	return nil
 }
 
 // openIntake opens both folders, clears what an interrupted cycle left, and
