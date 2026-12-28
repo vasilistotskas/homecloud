@@ -287,8 +287,11 @@ func (s *Service) overview(ctx context.Context, st app.Status) (*agentv3.Overvie
 	if ov.LastLedgerBackup, err = s.lastRun(ctx, app.LedgerBackupRunKind); err != nil {
 		return nil, err
 	}
-	if ov.LastIphoneBackup, err = s.lastRun(ctx, app.IPhoneBackupRunKind); err != nil {
-		return nil, err
+	// Switched off, the last check no longer says anything about the backups.
+	if s.cfg.IPhoneBackup.Enabled() {
+		if ov.LastIphoneBackup, err = s.lastRun(ctx, app.IPhoneBackupRunKind); err != nil {
+			return nil, err
+		}
 	}
 	if ov.LastDriveSync, err = s.lastRun(ctx, app.DriveSyncRunKind); err != nil {
 		return nil, err
@@ -306,8 +309,10 @@ func (s *Service) overview(ctx context.Context, st app.Status) (*agentv3.Overvie
 	next := map[string]**timestamppb.Timestamp{
 		app.ScrubRunKind:        &ov.Activity.NextScrubAt,
 		app.LedgerBackupRunKind: &ov.Activity.NextLedgerBackupAt,
-		app.IPhoneBackupRunKind: &ov.Activity.NextIphoneBackupCheckAt,
 		app.DriveSyncRunKind:    &ov.Activity.NextDriveSyncAt,
+	}
+	if s.cfg.IPhoneBackup.Enabled() {
+		next[app.IPhoneBackupRunKind] = &ov.Activity.NextIphoneBackupCheckAt
 	}
 	if s.cfg.Offsite.Enabled() {
 		next[app.OffsiteRunKind] = &ov.Activity.NextOffsiteAt

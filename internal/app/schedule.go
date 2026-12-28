@@ -7,14 +7,17 @@ import (
 )
 
 // MaintenanceEvery is how often each maintenance job is due, by run kind.
-// The off-site copy is a job only when [offsite] is set, and that of the Files
-// folders only when there are any.
+// The iPhone backup check is a job only when [iphone_backup] is set, the
+// off-site copy only when [offsite] is, and that of the Files folders only
+// when there are any.
 func MaintenanceEvery(cfg *config.Config) map[string]time.Duration {
 	every := map[string]time.Duration{
 		DriveSyncRunKind:    cfg.Drive.SyncInterval.Std(),
 		ScrubRunKind:        cfg.Schedule.ScrubInterval.Std(),
 		LedgerBackupRunKind: cfg.Backup.Interval.Std(),
-		IPhoneBackupRunKind: cfg.IPhoneBackup.CheckInterval.Std(),
+	}
+	if cfg.IPhoneBackup.Enabled() {
+		every[IPhoneBackupRunKind] = cfg.IPhoneBackup.CheckInterval.Std()
 	}
 	if cfg.Offsite.Enabled() {
 		every[OffsiteRunKind] = cfg.Offsite.Interval.Std()

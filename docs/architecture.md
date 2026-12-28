@@ -25,7 +25,7 @@ flowchart TB
     subgraph agent["homecloud-agent · per-user at logon, or a container on a NAS"]
         api["Local API · 127.0.0.1<br/>Connect-RPC, signed /media,<br/>embedded web app"]
         cycle["Cycle<br/>preflight → repairs → download → ingest<br/>→ verify → drive health → export → previews<br/>→ viewer (optional)"]
-        maint["Maintenance, each on its own interval<br/>iCloud Drive sync · integrity scrub<br/>· ledger backup · iPhone backup check<br/>· off-site copy (optional)"]
+        maint["Maintenance, each on its own interval<br/>iCloud Drive sync · integrity scrub<br/>· ledger backup · iPhone backup check (optional)<br/>· off-site copy (optional)"]
     end
 
     kei["kei (pinned downloader)"]
@@ -114,7 +114,7 @@ flowchart TD
     due -- "scrub (schedule.scrub_interval)" --> scrub["Re-hash the photos no scrub has read back yet, and the photo<br/>and Drive files confirmed longest ago<br/>(schedule.scrub_fraction of each per run)"]
     due -- "iCloud Drive (drive.sync_interval)" --> dsync["List iCloud Drive; download new/changed files,<br/>check size + Apple's signature (ZIP check for packages),<br/>keep replaced copies in .versions, record deletions"]
     due -- "backup (backup.interval)" --> snap["Checked ledger snapshot to backup.dir"]
-    due -- "iPhone backups (iphone_backup.check_interval)" --> phone["Judge every device backup: encrypted, finished,<br/>newer than max_age, not shrunk; read every file<br/>once per read_interval; copy healthy ones (and take in<br/>pushed ones) as verified copies, keep iphone_backup.keep"]
+    due -- "iPhone backups, when set (iphone_backup.check_interval)" --> phone["Judge every device backup: encrypted, finished,<br/>newer than max_age, not shrunk; read every file<br/>once per read_interval; copy healthy ones (and take in<br/>pushed ones) as verified copies, keep iphone_backup.keep"]
     due -- "off-site copy (offsite.interval)" --> off["restic snapshot of the archive and backup.dir<br/>(at most offsite.max_duration; the next run continues),<br/>read back the next of offsite.read_parts parts,<br/>restore a sample and compare it with the ledger;<br/>then a snapshot of each folder of the Files page"]
     due -- no --> wait(["Wait for the next cycle"])
     scrub --> wait

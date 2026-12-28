@@ -187,7 +187,7 @@ export type Overview = Message<"homecloud.agent.v3.Overview"> & {
 
   /**
    * The most recent finished check of the local iPhone backups; absent before
-   * the first one.
+   * the first one and while none are checked (no [iphone_backup]).
    *
    * @generated from field: homecloud.agent.v3.Run last_iphone_backup = 10;
    */
@@ -781,6 +781,8 @@ export type Activity = Message<"homecloud.agent.v3.Activity"> & {
   nextLedgerBackupAt?: Timestamp | undefined;
 
   /**
+   * Absent when no iPhone backups are checked.
+   *
    * @generated from field: google.protobuf.Timestamp next_iphone_backup_check_at = 6;
    */
   nextIphoneBackupCheckAt?: Timestamp | undefined;
@@ -3567,6 +3569,8 @@ export type Settings = Message<"homecloud.agent.v3.Settings"> & {
   backupKeep: number;
 
   /**
+   * iPhone backups are checked only when a folder is named here or in
+   * iphone_backup_incoming; both are empty without [iphone_backup].
    * The local iPhone backup directories homecloud watches (read only), the
    * oldest acceptable backup, how often they are checked, and the largest
    * acceptable size drop in percent.

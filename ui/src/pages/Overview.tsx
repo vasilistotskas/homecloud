@@ -42,6 +42,7 @@ import {
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import { useOverview } from "../api/overviewContext";
+import { checksIPhoneBackups } from "../api/settings";
 import { useStartSync } from "../api/sync";
 import { usePlatform } from "../app/platformContext";
 import { href, navigate } from "../app/router";
@@ -1117,6 +1118,9 @@ interface IPhoneSummary extends Labelled {
 
 /** The overall verdict on the local iPhone backups, from the latest check. */
 function iphoneBackupSummary(run: Run | undefined, settings: Settings | undefined): IPhoneSummary {
+  if (settings !== undefined && !checksIPhoneBackups(settings)) {
+    return { tone: "none", label: "Off", color: "informative", title: "", detail: "" };
+  }
   const rep = run?.iphoneBackup;
   if (run === undefined || rep === undefined) {
     return { tone: "none", label: "Not checked yet", color: "informative", title: "", detail: "" };
@@ -1185,6 +1189,10 @@ function iphoneBackupSummary(run: Run | undefined, settings: Settings | undefine
   return { ...b, tone: "none", title: "", detail: "" };
 }
 
+/** What the card says while [iphone_backup] is not set. */
+const iphoneBackupsOff =
+  "homecloud doesn't check iPhone backups or keep copies of them. To turn this on, add [iphone_backup] to its configuration.";
+
 function IPhoneBackupCard({ overview, settings }: { overview: Overview; settings: Settings | undefined }) {
   const styles = useStyles();
   const run = overview.lastIphoneBackup;
@@ -1194,7 +1202,8 @@ function IPhoneBackupCard({ overview, settings }: { overview: Overview; settings
   const devices = rep?.devices ?? [];
   const footer: [string, string][] = [];
   if ((rep?.archived ?? 0n) > 0n) footer.push(["Archived copies", formatCount(rep?.archived ?? 0n)]);
-  footer.push(["Next check", nextRun(overview.activity?.nextIphoneBackupCheckAt)]);
+  const off = settings !== undefined && !checksIPhoneBackups(settings);
+  if (!off) footer.push(["Next check", nextRun(overview.activity?.nextIphoneBackupCheckAt)]);
   return (
     <Card>
       <CardHeader
@@ -1248,8 +1257,9 @@ function IPhoneBackupCard({ overview, settings }: { overview: Overview; settings
       })}
       {footer.length > 0 && <Facts facts={footer} />}
       <Caption1 className={styles.muted}>
-        Apple&apos;s Devices app makes the backups; homecloud reads them, keeps verified copies in the archive, and
-        alerts when one is old, unencrypted, unfinished or damaged.
+        {off
+          ? iphoneBackupsOff
+          : "Apple's Devices app makes the backups; homecloud reads them, keeps verified copies in the archive, and alerts when one is old, unencrypted, unfinished or damaged."}
         {checked !== undefined && ` Checked ${formatWhen(checked)}.`}
       </Caption1>
     </Card>

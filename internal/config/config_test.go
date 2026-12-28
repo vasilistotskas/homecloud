@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -390,6 +391,25 @@ func TestValidOffsite(t *testing.T) {
 	cfg.Offsite.RcloneBinary, cfg.Offsite.RcloneVersion = "", ""
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("valid local [offsite] refused: %v", err)
+	}
+}
+
+// [iphone_backup] is optional as a whole; one that is there names a folder.
+func TestIPhoneBackupIsOptional(t *testing.T) {
+	section := regexp.MustCompile(`(?s)\[iphone_backup\]\n.*?\n\n`)
+	if !section.MatchString(validTOML) {
+		t.Fatal("no [iphone_backup] section to leave out")
+	}
+	cfg, err := Load(writeConfig(t, section.ReplaceAllString(validTOML, "")))
+	if err != nil {
+		t.Fatalf("refused without [iphone_backup]: %v", err)
+	}
+	if cfg.IPhoneBackup.Enabled() {
+		t.Fatal("[iphone_backup] enabled without the section")
+	}
+	_, err = Load(writeConfig(t, section.ReplaceAllString(validTOML, "[iphone_backup]\ndirs = []\n\n")))
+	if err == nil || !strings.Contains(err.Error(), "iphone_backup.dirs or iphone_backup.incoming must name where backups are") {
+		t.Fatalf("a section naming no folder: %v", err)
 	}
 }
 

@@ -24,6 +24,7 @@ import { CopyRegular } from "@fluentui/react-icons";
 import { useState, type ReactNode } from "react";
 
 import { useOverview } from "../api/overviewContext";
+import { checksIPhoneBackups } from "../api/settings";
 import { usePlatform } from "../app/platformContext";
 import { useThemePreference, type ThemePreference } from "../app/themeContext";
 import { LoadError } from "../components/LoadError";
@@ -305,22 +306,33 @@ export function SettingsPage() {
             mono
           />
         )}
-        <Row
-          label="Copies kept"
-          detail={
-            s.iphoneBackupKeep === 0
-              ? "None: the backups are only checked"
-              : "Of each iPhone, newest first, in the archive's iPhone backups folder; unchanged files are shared between copies"
-          }
-        >
-          <Text>{s.iphoneBackupKeep}</Text>
-        </Row>
-        <Row
-          label="Check backups"
-          detail={`Alerts when the newest backup is older than ${formatSpan(s.iphoneBackupMaxAgeSeconds)}, unencrypted, unfinished, unreadable, or ${s.iphoneBackupMaxShrinkPercent}% smaller than the last healthy one`}
-        >
-          <Text>{formatInterval(s.iphoneBackupCheckIntervalSeconds)}</Text>
-        </Row>
+        {checksIPhoneBackups(s) ? (
+          <>
+            <Row
+              label="Copies kept"
+              detail={
+                s.iphoneBackupKeep === 0
+                  ? "None: the backups are only checked"
+                  : "Of each iPhone, newest first, in the archive's iPhone backups folder; unchanged files are shared between copies"
+              }
+            >
+              <Text>{s.iphoneBackupKeep}</Text>
+            </Row>
+            <Row
+              label="Check backups"
+              detail={`Alerts when the newest backup is older than ${formatSpan(s.iphoneBackupMaxAgeSeconds)}, unencrypted, unfinished, unreadable, or ${s.iphoneBackupMaxShrinkPercent}% smaller than the last healthy one`}
+            >
+              <Text>{formatInterval(s.iphoneBackupCheckIntervalSeconds)}</Text>
+            </Row>
+          </>
+        ) : (
+          <Row
+            label="Check backups"
+            detail="Not set up: add [iphone_backup] to the configuration to check iPhone backups and keep copies of them"
+          >
+            <Text>Off</Text>
+          </Row>
+        )}
       </Group>
 
       <Group title="Notifications">

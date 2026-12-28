@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vasilistotskas/homecloud/internal/config"
 	"github.com/vasilistotskas/homecloud/internal/ledger"
 	"github.com/vasilistotskas/homecloud/internal/platform/platformtest"
 	"github.com/vasilistotskas/homecloud/internal/verify"
@@ -230,6 +231,23 @@ func TestScrubUnreadableFile(t *testing.T) {
 	if got := scrubAgain(); !slices.Equal(got, []string{"A1"}) {
 		t.Fatalf("readable again: listed %q", got)
 	}
+}
+
+// Without [iphone_backup] nothing is checked and nobody is asked for a backup.
+func TestNoIPhoneBackupCheckWithoutItsSection(t *testing.T) {
+	clock := time.Date(2026, 10, 6, 3, 0, 0, 0, time.UTC)
+	agent, n, _ := verifiedAgent(t, &clock)
+	agent.cfg.IPhoneBackup = config.IPhoneBackup{}
+	if err := agent.maintain(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := agent.db.LastFinishedRun(t.Context(), IPhoneBackupRunKind); !errors.Is(err, ledger.ErrNotFound) {
+		t.Fatalf("iPhone backup run: %+v, %v", run, err)
+	}
+	if got := n.titles(); slices.Contains(got, "homecloud: no iPhone backup yet") {
+		t.Fatalf("alerts %q", got)
+	}
+	lastRun(t, agent, LedgerBackupRunKind) // the other jobs still run
 }
 
 // No job writes to a drive that is not the archive.

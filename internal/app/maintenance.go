@@ -94,8 +94,11 @@ func (a *Agent) maintain(ctx context.Context) error {
 	_, driveErr := a.runIfDue(ctx, DriveSyncRunKind, every[DriveSyncRunKind], PhaseSyncingDrive, a.syncDrive)
 	scrubbed, scrubErr := a.runIfDue(ctx, ScrubRunKind, every[ScrubRunKind], PhaseCheckingArchive, a.scrub)
 	_, backupErr := a.runIfDue(ctx, LedgerBackupRunKind, every[LedgerBackupRunKind], PhaseBackingUpLedger, a.backupLedger)
-	_, iphoneErr := a.runIfDue(ctx, IPhoneBackupRunKind, every[IPhoneBackupRunKind], PhaseCheckingIPhoneBackups, a.checkIPhoneBackups)
-	errs := []error{driveErr, scrubErr, backupErr, iphoneErr}
+	errs := []error{driveErr, scrubErr, backupErr}
+	if a.cfg.IPhoneBackup.Enabled() {
+		_, iphoneErr := a.runIfDue(ctx, IPhoneBackupRunKind, every[IPhoneBackupRunKind], PhaseCheckingIPhoneBackups, a.checkIPhoneBackups)
+		errs = append(errs, iphoneErr)
+	}
 	var copied bool
 	if a.cfg.Offsite.Enabled() {
 		var offsiteErr error

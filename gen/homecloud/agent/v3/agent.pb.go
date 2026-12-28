@@ -1543,7 +1543,7 @@ type Overview struct {
 	// The most recent finished ledger backup; absent before the first one.
 	LastLedgerBackup *Run `protobuf:"bytes,9,opt,name=last_ledger_backup,json=lastLedgerBackup,proto3" json:"last_ledger_backup,omitempty"`
 	// The most recent finished check of the local iPhone backups; absent before
-	// the first one.
+	// the first one and while none are checked (no [iphone_backup]).
 	LastIphoneBackup *Run `protobuf:"bytes,10,opt,name=last_iphone_backup,json=lastIphoneBackup,proto3" json:"last_iphone_backup,omitempty"`
 	// The most recent finished iCloud Drive sync; absent before the first one.
 	LastDriveSync *Run `protobuf:"bytes,11,opt,name=last_drive_sync,json=lastDriveSync,proto3" json:"last_drive_sync,omitempty"`
@@ -2573,8 +2573,9 @@ type Activity struct {
 	NextCycleAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=next_cycle_at,json=nextCycleAt,proto3" json:"next_cycle_at,omitempty"`
 	// When each maintenance job runs next: after the first cycle at or after
 	// it is due. All absent while a cycle runs.
-	NextScrubAt             *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=next_scrub_at,json=nextScrubAt,proto3" json:"next_scrub_at,omitempty"`
-	NextLedgerBackupAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=next_ledger_backup_at,json=nextLedgerBackupAt,proto3" json:"next_ledger_backup_at,omitempty"`
+	NextScrubAt        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=next_scrub_at,json=nextScrubAt,proto3" json:"next_scrub_at,omitempty"`
+	NextLedgerBackupAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=next_ledger_backup_at,json=nextLedgerBackupAt,proto3" json:"next_ledger_backup_at,omitempty"`
+	// Absent when no iPhone backups are checked.
 	NextIphoneBackupCheckAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=next_iphone_backup_check_at,json=nextIphoneBackupCheckAt,proto3" json:"next_iphone_backup_check_at,omitempty"`
 	NextDriveSyncAt         *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=next_drive_sync_at,json=nextDriveSyncAt,proto3" json:"next_drive_sync_at,omitempty"`
 	// Absent when no off-site copy is configured.
@@ -7731,6 +7732,8 @@ type Settings struct {
 	BackupDir             string `protobuf:"bytes,17,opt,name=backup_dir,json=backupDir,proto3" json:"backup_dir,omitempty"`
 	BackupIntervalSeconds int64  `protobuf:"varint,18,opt,name=backup_interval_seconds,json=backupIntervalSeconds,proto3" json:"backup_interval_seconds,omitempty"`
 	BackupKeep            int32  `protobuf:"varint,19,opt,name=backup_keep,json=backupKeep,proto3" json:"backup_keep,omitempty"`
+	// iPhone backups are checked only when a folder is named here or in
+	// iphone_backup_incoming; both are empty without [iphone_backup].
 	// The local iPhone backup directories homecloud watches (read only), the
 	// oldest acceptable backup, how often they are checked, and the largest
 	// acceptable size drop in percent.

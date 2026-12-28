@@ -42,6 +42,8 @@ const settings = create(SettingsSchema, {
   storageRoot: "D:\\Archive",
   scrubIntervalSeconds: 604_800n,
   scrubFraction: 0.05,
+  iphoneBackupDirs: ["C:/Users/me/Apple/MobileSync/Backup"],
+  iphoneBackupCheckIntervalSeconds: 86_400n,
 });
 
 describe("App", () => {
@@ -411,6 +413,27 @@ describe("App", () => {
     render(<App transport={transport} platform={browser} />);
     expect(await screen.findByText("No iPhone backup on this computer yet")).toBeInTheDocument();
     expect(screen.getByText("No backup yet")).toBeInTheDocument();
+  });
+
+  it("says iPhone backups are off, and asks for none, when no folder is watched", async () => {
+    const transport = createRouterTransport(({ service }) => {
+      service(AgentService, {
+        async *watchOverview() {
+          yield { overview: create(OverviewSchema, { assets: { verified: 10n } }) };
+          await never();
+        },
+        getSettings: () => ({ settings: create(SettingsSchema, { ...settings, iphoneBackupDirs: [] }) }),
+        listRuns: () => create(ListRunsResponseSchema),
+        listDevices: () => ({}),
+      });
+    });
+    render(<App transport={transport} platform={browser} />);
+    expect(await screen.findByText(/^homecloud doesn't check iPhone backups/)).toBeInTheDocument();
+    expect(screen.getByText("Off")).toBeInTheDocument();
+    expect(screen.getAllByText("Next check")).toHaveLength(1); // the integrity check's alone
+    await userEvent.setup().click(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByText(/^Not set up: add \[iphone_backup\]/)).toBeInTheDocument();
+    expect(screen.queryByText("Copies kept")).not.toBeInTheDocument();
   });
 
   it("asks to sign homecloud in to iCloud Drive again with a command that runs", async () => {

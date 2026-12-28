@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
@@ -211,7 +212,8 @@ func (l Logs) MaxBytes() int64 { return int64(l.MaxSizeMB) << 20 }
 
 // IPhoneBackup configures the monitor of iPhone backups, which Apple's
 // Devices app (or iTunes, or idevicebackup2) writes (homecloud only reads
-// them), and the copies of them kept in the archive.
+// them), and the copies of them kept in the archive. Absent when no iPhone
+// backups are checked.
 type IPhoneBackup struct {
 	// Dirs are the backup directories on this computer to watch, as absolute
 	// paths, e.g. C:\Users\<you>\Apple\MobileSync\Backup for the Apple
@@ -239,6 +241,10 @@ type IPhoneBackup struct {
 	// normal backup, in percent.
 	MaxShrinkPercent float64 `toml:"max_shrink_percent"`
 }
+
+// Enabled reports whether iPhone backups are checked. A section that is there
+// but names no folder (dirs = []) counts as set, so Validate refuses it.
+func (b IPhoneBackup) Enabled() bool { return !reflect.ValueOf(b).IsZero() }
 
 // Backup configures snapshots of the ledger. They belong on a different
 // volume than storage.root, so losing the archive drive does not also lose the
@@ -599,6 +605,7 @@ func (c *Config) Validate() error {
 	}
 
 	c.validateFiles(add)
+	c.validateIPhoneBackup(add)
 	c.validateIPhonePhotos(add)
 	c.validateOffsite(add)
 
@@ -607,60 +614,6 @@ func (c *Config) Validate() error {
 	}
 	if c.Logs.MaxBackups < 1 || c.Logs.MaxBackups > 100 {
 		add("logs.max_backups must be between 1 and 100, got %d", c.Logs.MaxBackups)
-	}
-
-	ib := c.IPhoneBackup
-	if len(ib.Dirs) == 0 && ib.Incoming == "" {
-		add("iphone_backup.dirs or iphone_backup.incoming must name where backups are")
-	}
-	if ib.Incoming != "" && !filepath.IsAbs(ib.Incoming) {
-		add("iphone_backup.incoming must be an absolute path, got %q", ib.Incoming)
-	}
-	// The agent removes each push it takes in and writes receipts beside it, so
-	// incoming must hold nothing else: not the archive (its copies would look
-	// like pushes), not the ledger backups, not Apple's own backup folders.
-	if ib.Incoming != "" {
-		apart := map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir}
-		for _, d := range ib.Dirs {
-			apart["iphone_backup.dirs entry "+d] = d
-		}
-		for key, dir := range apart {
-			if dir != "" && nested(ib.Incoming, dir) {
-				add("iphone_backup.incoming %q must be apart from %s (neither the same folder nor inside the other)", ib.Incoming, key)
-			}
-		}
-	}
-	switch {
-	case ib.Keep < 0 || ib.Keep > maxIPhoneCopies:
-		add("iphone_backup.keep must be between 0 and %d, got %d", maxIPhoneCopies, ib.Keep)
-	case ib.Incoming != "" && ib.Keep == 0:
-		add("iphone_backup.keep must be at least 1 when iphone_backup.incoming is set: pushed backups are kept only as copies")
-	}
-	seenDirs := map[string]bool{}
-	for _, d := range ib.Dirs {
-		if !filepath.IsAbs(d) {
-			add("iphone_backup.dirs entries must be absolute paths, got %q", d)
-		}
-		key := strings.ToLower(filepath.Clean(d))
-		if seenDirs[key] {
-			add("iphone_backup.dirs lists %q twice", d)
-		}
-		seenDirs[key] = true
-	}
-	if ib.MaxAge.Std() < time.Hour {
-		add("iphone_backup.max_age must be at least 1h, got %s", ib.MaxAge.Std())
-	}
-	if ib.CheckInterval.Std() < time.Hour || ib.CheckInterval.Std() > ib.MaxAge.Std() {
-		add("iphone_backup.check_interval must be between 1h and iphone_backup.max_age, got %s", ib.CheckInterval.Std())
-	}
-	if ib.ReadInterval.Std() < ib.CheckInterval.Std() {
-		add("iphone_backup.read_interval must be at least iphone_backup.check_interval, got %s", ib.ReadInterval.Std())
-	}
-	if ib.StalledAfter.Std() < time.Hour {
-		add("iphone_backup.stalled_after must be at least 1h, got %s", ib.StalledAfter.Std())
-	}
-	if ib.MaxShrinkPercent <= 0 || ib.MaxShrinkPercent >= 100 {
-		add("iphone_backup.max_shrink_percent must be in (0, 100), got %v", ib.MaxShrinkPercent)
 	}
 
 	c.validateDriveHealth(add)
@@ -749,6 +702,66 @@ func (c *Config) validateOffsite(add func(format string, args ...any)) {
 	}
 	if s := o.StaleAfter.Std(); s < 2*o.Interval.Std() || s > 8760*time.Hour {
 		add("offsite.stale_after must be between twice offsite.interval and 8760h, got %s", s)
+	}
+}
+
+// validateIPhoneBackup checks [iphone_backup], when it is set.
+func (c *Config) validateIPhoneBackup(add func(format string, args ...any)) {
+	ib := c.IPhoneBackup
+	if !ib.Enabled() {
+		return
+	}
+	if len(ib.Dirs) == 0 && ib.Incoming == "" {
+		add("iphone_backup.dirs or iphone_backup.incoming must name where backups are")
+	}
+	if ib.Incoming != "" && !filepath.IsAbs(ib.Incoming) {
+		add("iphone_backup.incoming must be an absolute path, got %q", ib.Incoming)
+	}
+	// The agent removes each push it takes in and writes receipts beside it, so
+	// incoming must hold nothing else: not the archive (its copies would look
+	// like pushes), not the ledger backups, not Apple's own backup folders.
+	if ib.Incoming != "" {
+		apart := map[string]string{"storage.root": c.Storage.Root, "backup.dir": c.Backup.Dir}
+		for _, d := range ib.Dirs {
+			apart["iphone_backup.dirs entry "+d] = d
+		}
+		for key, dir := range apart {
+			if dir != "" && nested(ib.Incoming, dir) {
+				add("iphone_backup.incoming %q must be apart from %s (neither the same folder nor inside the other)", ib.Incoming, key)
+			}
+		}
+	}
+	switch {
+	case ib.Keep < 0 || ib.Keep > maxIPhoneCopies:
+		add("iphone_backup.keep must be between 0 and %d, got %d", maxIPhoneCopies, ib.Keep)
+	case ib.Incoming != "" && ib.Keep == 0:
+		add("iphone_backup.keep must be at least 1 when iphone_backup.incoming is set: pushed backups are kept only as copies")
+	}
+	seenDirs := map[string]bool{}
+	for _, d := range ib.Dirs {
+		if !filepath.IsAbs(d) {
+			add("iphone_backup.dirs entries must be absolute paths, got %q", d)
+		}
+		key := strings.ToLower(filepath.Clean(d))
+		if seenDirs[key] {
+			add("iphone_backup.dirs lists %q twice", d)
+		}
+		seenDirs[key] = true
+	}
+	if ib.MaxAge.Std() < time.Hour {
+		add("iphone_backup.max_age must be at least 1h, got %s", ib.MaxAge.Std())
+	}
+	if ib.CheckInterval.Std() < time.Hour || ib.CheckInterval.Std() > ib.MaxAge.Std() {
+		add("iphone_backup.check_interval must be between 1h and iphone_backup.max_age, got %s", ib.CheckInterval.Std())
+	}
+	if ib.ReadInterval.Std() < ib.CheckInterval.Std() {
+		add("iphone_backup.read_interval must be at least iphone_backup.check_interval, got %s", ib.ReadInterval.Std())
+	}
+	if ib.StalledAfter.Std() < time.Hour {
+		add("iphone_backup.stalled_after must be at least 1h, got %s", ib.StalledAfter.Std())
+	}
+	if ib.MaxShrinkPercent <= 0 || ib.MaxShrinkPercent >= 100 {
+		add("iphone_backup.max_shrink_percent must be in (0, 100), got %v", ib.MaxShrinkPercent)
 	}
 }
 
